@@ -208,10 +208,13 @@ def stats():
 
 
 if __name__ == '__main__':
+    import sys
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8611  # 默认8611，避免冲突
+    
     print("\n" + "="*70)
     print("🚀 Starting OPTIMIZED LLM Service")
     print("="*70)
-    print("Port: 8610")
+    print(f"Port: {port}")
     print("Optimizations:")
     print("  ✅ Parallel RAG and classification")
     print("  ✅ Async safety check")
@@ -224,5 +227,5 @@ if __name__ == '__main__':
     print("  GET  /stats        - Optimization statistics")
     print("="*70 + "\n")
     
-    app.run(debug=False, host='0.0.0.0', port=8610)
+    app.run(debug=False, host='0.0.0.0', port=port)
 

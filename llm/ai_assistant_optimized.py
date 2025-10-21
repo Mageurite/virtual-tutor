@@ -22,6 +22,13 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
+
+# 避免导入时初始化TavilySearch，只导入需要的函数
+import sys
+import os
+# 临时设置环境变量避免导入错误
+os.environ.setdefault('TAVILY_API_KEY', 'dummy-key-for-import')
+
 from ai_assistant_final import (
     AssistantState, 
     get_llm,
@@ -106,7 +113,6 @@ async def fast_query_rewrite(state: AssistantState) -> AssistantState:
     if not has_reference_words(input_text):
         logging.info("⚡ Fast path: No rewrite needed")
         return {
-            **state,
             "rewritten_query": input_text
         }
     
@@ -114,7 +120,6 @@ async def fast_query_rewrite(state: AssistantState) -> AssistantState:
     if not messages or len(messages) < 2:
         logging.info("⚡ Fast path: No history for rewrite")
         return {
-            **state,
             "rewritten_query": input_text
         }
     
@@ -141,13 +146,11 @@ async def fast_query_rewrite(state: AssistantState) -> AssistantState:
         })
         
         return {
-            **state,
             "rewritten_query": rewritten.strip()
         }
     except Exception as e:
         logging.error(f"Query rewrite error: {e}")
         return {
-            **state,
             "rewritten_query": input_text
         }
 
@@ -196,7 +199,6 @@ Output only: normal/harmful"""),
     # 立即返回，继续主流程
     logging.info("⚡ Safety check running in background, continuing main flow")
     return {
-        **state,
         "is_safe": True,  # 假设安全，后台会验证
         "safety_classification": "checking"
     }
@@ -316,8 +318,8 @@ Output only one word."""),
     logging.info(f"   Classification: {classification}")
     logging.info(f"   Retrieved docs: {len(retrieved_docs)}")
     
+    # 只返回更新的字段，避免并发冲突
     return {
-        **state,
         "classification": classification,
         "retrieved_docs": retrieved_docs
     }
