@@ -1,0 +1,29 @@
+# 忽略测试输出文件
+output/*.json
+output/*.txt
+
+# 但保留示例文件
+!output/example_*.txt
+!output/example_*.json
+
+# 忽略JWT令牌文件（安全）
+.jwt_token
+
+# Python缓存
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
