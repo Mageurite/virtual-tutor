@@ -60,15 +60,16 @@ RAG_PID=$!
 echo "   ✅ RAG启动中 (PID: $RAG_PID)"
 sleep 2
 
-# 3. 启动LLM服务（对话生成，使用rag环境）
-echo "3️⃣  启动LLM服务 (端口 8610)..."
+# 3. 启动LLM服务（对话生成，使用rag环境）- 优化版
+echo "3️⃣  启动LLM服务 (端口 8611 - 优化版)..."
 cd "${PROJECT_ROOT}/llm"
 conda activate rag
 export TAVILY_API_KEY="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"
 export MILVUS_API_BASE_URL="http://localhost:8601"
-nohup python api_interface.py > "${LOG_DIR}/llm.log" 2>&1 &
+nohup python api_interface_optimized.py > "${LOG_DIR}/llm.log" 2>&1 &
 LLM_PID=$!
-echo "   ✅ LLM启动中 (PID: $LLM_PID)"
+echo "   ✅ LLM启动中 (PID: $LLM_PID) - 异步降延迟优化版"
+echo "   💡 优化: 并行RAG+分类, 异步安全检查, RAG缓存"
 sleep 2
 
 # 4. 启动Edge TTS服务（默认TTS，会根据Avatar自动切换）
@@ -136,7 +137,7 @@ check_port() {
 
 check_port 8203 "Backend"
 check_port 8602 "RAG"
-check_port 8610 "LLM"
+check_port 8611 "LLM (优化版)"
 check_port 8604 "Edge TTS"
 check_port 8606 "Avatar管理"
 echo "  ⏭️  Lip-sync (端口 8615) - 需要通过API手动启动"
