@@ -10,12 +10,14 @@ from routes.admin import admin_bp
 from routes.upload import upload_bp
 from routes.avatar import avatar_bp
 from services.email_service import mail
+from services.http_client import cleanup_http_client
 from sqlalchemy.engine import Engine
 from sqlalchemy import event
 import sqlite3
 import os
 import logging
 import traceback
+import atexit
 
 def create_app():
     """Application factory: configure app, extensions, and blueprints."""
@@ -70,6 +72,16 @@ def create_app():
         """Global error handler: log traceback and return 500."""
         logging.error("Exception occurred: %s", traceback.format_exc())
         return jsonify({"msg": "Internal Server Error"}), 500
+
+    # Register cleanup handler for HTTP client
+    def cleanup_on_shutdown():
+        """清理HTTP客户端连接池"""
+        try:
+            cleanup_http_client()
+        except Exception as e:
+            logging.error(f"Error during HTTP client cleanup: {e}")
+    
+    atexit.register(cleanup_on_shutdown)
 
     return app
 

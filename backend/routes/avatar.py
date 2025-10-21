@@ -1,7 +1,10 @@
 from flask import Blueprint, request, jsonify, Response
 from flask_jwt_extended import jwt_required, get_jwt_identity
-import requests
+import httpx
 from models.user import User
+from services.http_client import http_client
+import os
+import json
 
 # Blueprint for avatar-related routes
 avatar_bp = Blueprint("avatar", __name__)
@@ -16,18 +19,38 @@ def webrtc_proxy(path):
         # Prepare headers
         headers = {k: v for k, v in request.headers if k.lower() not in ['host', 'content-length']}
         
-        # Forward request
+        # Forward request using connection pool
         if request.method == "POST":
-            resp = requests.post(webrtc_url, headers=headers, data=request.get_data(), timeout=30)
+            resp = http_client.post(
+                webrtc_url, 
+                headers=headers, 
+                content=request.get_data(),
+                timeout=30.0
+            )
         elif request.method == "GET":
-            resp = requests.get(webrtc_url, headers=headers, params=request.args, timeout=30)
+            resp = http_client.get(
+                webrtc_url, 
+                headers=headers, 
+                params=request.args,
+                timeout=30.0
+            )
         else:
-            resp = requests.request(request.method, webrtc_url, headers=headers, data=request.get_data(), timeout=30)
+            resp = http_client.request(
+                request.method, 
+                webrtc_url, 
+                headers=headers, 
+                content=request.get_data(),
+                timeout=30.0
+            )
         
         # Return response
         return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
-    except Exception as e:
+    except httpx.TimeoutException:
+        return jsonify(msg="Proxy timeout"), 504
+    except httpx.RequestError as e:
         return jsonify(msg=f"Proxy error: {str(e)}"), 502
+    except Exception as e:
+        return jsonify(msg=f"Unexpected error: {str(e)}"), 502
 
 
 @avatar_bp.route("/avatar/list", methods=["GET"])
@@ -38,8 +61,12 @@ def fetch_avatars():
     user = User.query.filter_by(email=current_user_email).first()
 
     try:
-        response = requests.get("http://localhost:8606/avatar/get_avatars", timeout=10)
+        response = http_client.get(
+            "http://localhost:8606/avatar/get_avatars", 
+            timeout=10.0
+        )
         data = response.json()
+        
         # 前端期望对象格式：{avatar_name: {clone: bool, description: str, ...}}
         if data.get('status') == 'success' and 'avatars' in data:
             avatars = data['avatars']
@@ -63,8 +90,12 @@ def fetch_avatars():
                     }
                 return jsonify(avatar_dict), 200
         return jsonify(data), response.status_code
-    except requests.RequestException as e:
+    except httpx.TimeoutException:
+        return jsonify(msg="Avatar service timeout"), 504
+    except httpx.RequestError as e:
         return jsonify(msg="Failed to connect to avatar service", error=str(e)), 500
+    except Exception as e:
+        return jsonify(msg="Unexpected error", error=str(e)), 500
 
 
 @avatar_bp.route("/avatar/preview", methods=["POST"])
@@ -79,10 +110,10 @@ def forward_avatar_preview():
         return jsonify(msg="Missing avatar_name in form-data"), 400
 
     try:
-        response = requests.post(
+        response = http_client.post(
             "http://localhost:8606/avatar/preview",
             data={"avatar_name": avatar_name},
-            timeout=10
+            timeout=10.0
         )
 
         if response.status_code != 200:
@@ -95,8 +126,12 @@ def forward_avatar_preview():
             content_type=response.headers.get("Content-Type", "image/png")
         )
 
-    except requests.RequestException as e:
+    except httpx.TimeoutException:
+        return jsonify(msg="Avatar service timeout"), 504
+    except httpx.RequestError as e:
         return jsonify(msg="Error forwarding to avatar service", error=str(e)), 500
+    except Exception as e:
+        return jsonify(msg="Unexpected error", error=str(e)), 500
 
 
 @avatar_bp.route("/avatar/add", methods=["POST"])
@@ -121,16 +156,16 @@ def add_avatar():
 
     files = {}
     if prompt_face:
-        files["prompt_face"] = (prompt_face.filename, prompt_face.stream, prompt_face.mimetype)
+        files["prompt_face"] = (prompt_face.filename, prompt_face.stream.read(), prompt_face.mimetype)
     if prompt_voice:
-        files["prompt_voice"] = (prompt_voice.filename, prompt_voice.stream, prompt_voice.mimetype)
+        files["prompt_voice"] = (prompt_voice.filename, prompt_voice.stream.read(), prompt_voice.mimetype)
 
     try:
-        response = requests.post(
+        response = http_client.post(
             "http://localhost:8606/avatar/add",
             data=data,
             files=files,
-            timeout=900  # 15分钟超时，创建avatar需要较长时间
+            timeout=900.0  # 15分钟超时，创建avatar需要较长时间
         )
 
         try:
@@ -143,8 +178,12 @@ def add_avatar():
         else:
             return jsonify(msg="Avatar creation failed", detail=response_data), 400
 
-    except requests.RequestException as e:
+    except httpx.TimeoutException:
+        return jsonify(msg="Avatar creation timeout (exceeded 15 minutes)"), 504
+    except httpx.RequestError as e:
         return jsonify(msg="Error forwarding to avatar service", error=str(e)), 500
+    except Exception as e:
+        return jsonify(msg="Unexpected error", error=str(e)), 500
 
 
 @avatar_bp.route("/tts/models", methods=["GET"])
@@ -154,9 +193,6 @@ def get_tts_models():
     current_user_email = get_jwt_identity()
     try:
         # 直接从model_info.json文件读取TTS模型列表
-        import os
-        import json
-        
         # 获取model_info.json文件路径
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         model_info_file = os.path.join(project_root, "tts", "model_info.json")
@@ -205,10 +241,10 @@ def forward_delete_avatar():
         return jsonify(msg="Missing 'name' in form-data"), 400
 
     try:
-        response = requests.post(
+        response = http_client.post(
             "http://localhost:8606/avatar/delete",
             data={"name": avatar_name},
-            timeout=10
+            timeout=10.0
         )
 
         try:
@@ -221,8 +257,12 @@ def forward_delete_avatar():
         else:
             return jsonify(msg="Avatar deletion failed", detail=response_data), 400
 
-    except requests.RequestException as e:
+    except httpx.TimeoutException:
+        return jsonify(msg="Avatar service timeout"), 504
+    except httpx.RequestError as e:
         return jsonify(msg="Error forwarding to avatar service", error=str(e)), 500
+    except Exception as e:
+        return jsonify(msg="Unexpected error", error=str(e)), 500
 
 
 @avatar_bp.route("/avatar/start", methods=["POST"])
@@ -236,10 +276,10 @@ def forward_start_avatar():
         return jsonify(msg="Missing 'avatar_name' in form-data"), 400
 
     try:
-        response = requests.post(
+        response = http_client.post(
             "http://localhost:8606/avatar/start",
             data={"avatar_name": avatar_name},
-            timeout=60
+            timeout=60.0
         )
 
         try:
@@ -252,5 +292,9 @@ def forward_start_avatar():
         else:
             return jsonify(msg="Avatar start failed", detail=response_data), 400
 
-    except requests.RequestException as e:
+    except httpx.TimeoutException:
+        return jsonify(msg="Avatar service timeout"), 504
+    except httpx.RequestError as e:
         return jsonify(msg="Error forwarding to avatar service", error=str(e)), 500
+    except Exception as e:
+        return jsonify(msg="Unexpected error", error=str(e)), 500
