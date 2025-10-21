@@ -348,7 +348,9 @@ async def generate_response(state: AssistantState) -> AssistantState:
         prompt = ChatPromptTemplate.from_messages([
             ("system", """You are an intelligent teaching assistant for university courses.
 Answer student questions clearly and accurately based on the provided context.
-If context is insufficient, use general knowledge and mention that."""),
+If context is insufficient, use general knowledge and mention that.
+
+Respond concisely and in an academic tone."""),  # 添加简洁要求
             ("user", "Question: {input}\n\nContext: {context}\n\nAnswer:")
         ])
         
