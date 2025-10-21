@@ -11,20 +11,29 @@
     
     # 多次测试取平均
     python compare_latency.py --rounds 3
+    
+    # 自动管理原版服务（启动测试后自动关闭）
+    python compare_latency.py --auto-manage
 """
 
 import requests
 import time
 import json
 import sys
+import subprocess
+import os
+import signal
 from typing import Dict, Optional
 
 class LatencyTester:
     """延迟测试器"""
     
-    def __init__(self):
+    def __init__(self, auto_manage=False):
         self.original_url = "http://localhost:8610/chat/stream"  # 原版
         self.optimized_url = "http://localhost:8611/chat/stream"  # 优化版
+        self.auto_manage = auto_manage
+        self.original_process = None
+        self.original_was_running = False
     
     def test_endpoint(self, url: str, question: str, label: str) -> Optional[Dict]:
         """测试单个端点"""
@@ -117,6 +126,94 @@ class LatencyTester:
             print(f"❌ 错误: {e}")
             return {"success": False, "error": str(e)}
     
+    def check_service(self, port):
+        """检查服务是否运行"""
+        try:
+            response = requests.get(f"http://localhost:{port}/health", timeout=2)
+            return response.status_code == 200
+        except:
+            return False
+    
+    def start_original_service(self):
+        """启动原版服务"""
+        print("\n" + "="*70)
+        print("🔧 自动服务管理")
+        print("="*70)
+        
+        # 检查原版是否已经在运行
+        if self.check_service(8610):
+            print("✅ 原版服务 (8610) 已在运行")
+            self.original_was_running = True
+            return True
+        
+        print("⚠️  原版服务 (8610) 未运行")
+        print("🚀 正在启动原版服务...")
+        
+        try:
+            # 获取项目目录
+            project_dir = os.path.dirname(os.path.abspath(__file__))
+            
+            # 设置环境变量
+            env = os.environ.copy()
+            env['TAVILY_API_KEY'] = env.get('TAVILY_API_KEY', 'dummy-key-for-import')
+            
+            # 启动原版服务
+            log_file = open('/tmp/llm_original_temp.log', 'w')
+            self.original_process = subprocess.Popen(
+                ['python', 'api_interface.py'],
+                cwd=project_dir,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                env=env,
+                preexec_fn=os.setsid  # 创建新的进程组
+            )
+            
+            # 等待服务启动
+            print("⏳ 等待服务启动...", end='', flush=True)
+            max_wait = 30  # 最多等30秒
+            for i in range(max_wait):
+                time.sleep(1)
+                if self.check_service(8610):
+                    print(" ✅")
+                    print(f"✅ 原版服务已启动 (PID: {self.original_process.pid})")
+                    return True
+                print(".", end='', flush=True)
+            
+            print(" ❌")
+            print("❌ 原版服务启动超时")
+            return False
+            
+        except Exception as e:
+            print(f"❌ 启动原版服务失败: {e}")
+            return False
+    
+    def stop_original_service(self):
+        """停止原版服务"""
+        if not self.auto_manage:
+            return
+        
+        if self.original_was_running:
+            print("\n💡 原版服务原本就在运行，保持运行状态")
+            return
+        
+        if self.original_process:
+            print("\n" + "="*70)
+            print("🛑 清理临时服务")
+            print("="*70)
+            print("🔄 正在停止原版服务...")
+            
+            try:
+                # 杀死整个进程组
+                os.killpg(os.getpgid(self.original_process.pid), signal.SIGTERM)
+                self.original_process.wait(timeout=5)
+                print("✅ 原版服务已停止")
+            except subprocess.TimeoutExpired:
+                print("⚠️  强制停止...")
+                os.killpg(os.getpgid(self.original_process.pid), signal.SIGKILL)
+                print("✅ 原版服务已强制停止")
+            except Exception as e:
+                print(f"⚠️  停止服务时出错: {e}")
+    
     def run_comparison(self, question: str, rounds: int = 1):
         """运行完整的对比测试"""
         print("\n" + "="*70)
@@ -124,7 +221,15 @@ class LatencyTester:
         print("="*70)
         print(f"测试轮数: {rounds}")
         print(f"测试问题: {question}")
+        print(f"自动管理: {'是' if self.auto_manage else '否'}")
         print("="*70)
+        
+        # 如果启用自动管理，先启动原版服务
+        if self.auto_manage:
+            if not self.start_original_service():
+                print("\n❌ 无法启动原版服务，测试终止")
+                return
+            print()  # 空行
         
         original_results = []
         optimized_results = []
@@ -165,6 +270,10 @@ class LatencyTester:
         
         # 显示对比结果
         self.show_comparison(original_results, optimized_results, question)
+        
+        # 如果启用自动管理，测试后停止原版服务
+        if self.auto_manage:
+            self.stop_original_service()
     
     def show_comparison(self, original_results, optimized_results, question):
         """显示对比结果"""
@@ -260,10 +369,15 @@ def main():
                        help='测试轮数 (默认: 1)')
     parser.add_argument('--check', action='store_true',
                        help='检查服务状态')
+    parser.add_argument('--auto-manage', action='store_true',
+                       help='自动启动原版服务并在测试后关闭')
     
     args = parser.parse_args()
     
-    tester = LatencyTester()
+    # 默认启用自动管理（如果没有明确指定check）
+    auto_manage = args.auto_manage or (not args.check)
+    
+    tester = LatencyTester(auto_manage=auto_manage)
     
     # 检查服务状态
     if args.check:
@@ -290,14 +404,29 @@ def main():
 
 
 if __name__ == "__main__":
+    tester = None
     try:
+        # 创建tester实例以便在异常处理中使用
+        import argparse
+        parser = argparse.ArgumentParser(description='延迟对比测试工具')
+        parser.add_argument('--auto-manage', action='store_true', help='自动管理原版服务')
+        parser.add_argument('--check', action='store_true', help='检查服务状态')
+        args, _ = parser.parse_known_args()
+        
+        auto_manage = args.auto_manage or (not args.check)
+        tester = LatencyTester(auto_manage=auto_manage)
+        
         main()
     except KeyboardInterrupt:
         print("\n\n⚠️  测试中断")
+        if tester and tester.auto_manage:
+            tester.stop_original_service()
         sys.exit(1)
     except Exception as e:
         print(f"\n❌ 错误: {e}")
         import traceback
         traceback.print_exc()
+        if tester and tester.auto_manage:
+            tester.stop_original_service()
         sys.exit(1)
 
