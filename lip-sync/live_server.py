@@ -391,18 +391,60 @@ def delete_avatar(
 
 @app.get("/avatar/get_avatars")
 def get_avatars():
-    """List all existing avatars from working directory"""
+    """List all existing avatars with their configuration from working directory"""
     working_directory = get_config_value("paths.working_directory", "/workspace/share/yuntao/LiveTalking")
     base = os.path.join(working_directory, "data", "avatars")
 
     if not os.path.isdir(base):
-        return {"status": "success", "avatars": []}
+        return {"status": "success", "avatars": {}}
 
-    avatars = [
-        name for name in os.listdir(base)
-        if os.path.isdir(os.path.join(base, name))
-    ]
-    return {"status": "success", "avatars": avatars}
+    avatar_dict = {}
+    for name in os.listdir(base):
+        avatar_path = os.path.join(base, name)
+        if os.path.isdir(avatar_path):
+            # 读取avatar配置文件
+            config_path = os.path.join(avatar_path, "config.json")
+            if os.path.exists(config_path):
+                try:
+                    with open(config_path, 'r', encoding='utf-8') as f:
+                        config = json.load(f)
+                    avatar_dict[name] = {
+                        "tts_model": config.get("tts_model", "edgeTTS"),
+                        "timbre": config.get("timbre", "Default"),
+                        "avatar_model": config.get("avatar_model", "musetalk"),
+                        "description": config.get("description", ""),
+                        "support_clone": config.get("support_clone", False),
+                        "avatar_blur": config.get("avatar_blur", False),
+                        "created_at": config.get("created_at", None),
+                        "status": "active"
+                    }
+                except Exception as e:
+                    print(f"[WARN] Failed to read config for avatar {name}: {e}")
+                    # 如果读取配置失败，使用默认值
+                    avatar_dict[name] = {
+                        "tts_model": "edgeTTS",
+                        "timbre": "Default",
+                        "avatar_model": "musetalk",
+                        "description": f"Avatar: {name}",
+                        "support_clone": False,
+                        "avatar_blur": False,
+                        "created_at": None,
+                        "status": "active"
+                    }
+            else:
+                # 如果没有配置文件，使用默认值
+                avatar_dict[name] = {
+                    "tts_model": "edgeTTS",
+                    "timbre": "Default",
+                    "avatar_model": "musetalk",
+                    "description": f"Avatar: {name}",
+                    "support_clone": False,
+                    "avatar_blur": False,
+                    "created_at": None,
+                    "status": "active"
+                }
+    
+    return {"status": "success", "avatars": avatar_dict}
 
 @app.post("/avatar/preview")
 def avatar_preview(avatar_name: str = Form(...)):
@@ -434,6 +476,7 @@ async def avatar_add(
 ):
     """Avatar creation endpoint - handles file upload"""
     import tempfile
+    from datetime import datetime
     
     try:
         # 临时保存视频文件
@@ -463,6 +506,81 @@ async def avatar_add(
 
         if result:
             print(f"Avatar created successfully: {result}")
+            
+            # 使用后台任务保存配置信息，避免阻塞和崩溃
+            def save_avatar_config():
+                try:
+                    avatar_dir = os.path.join(os.path.dirname(__file__), "data", "avatars", name)
+                    config_path = os.path.join(avatar_dir, "config.json")
+                    
+                    # 创建配置信息
+                    config_data = {
+                        "avatar_id": name,
+                        "video_path": f"data/video/{name}.mp4",
+                        "created_at": datetime.now().isoformat(),
+                        "tts_model": tts_model if tts_model else "edgeTTS",
+                        "timbre": timbre if timbre else "Default",
+                        "avatar_model": avatar_model if avatar_model else "musetalk",
+                        "description": description if description else "",
+                        "support_clone": support_clone.lower() == "true",
+                        "avatar_blur": burr
+                    }
+                    
+                    # 保存配置文件
+                    with open(config_path, 'w', encoding='utf-8') as f:
+                        json.dump(config_data, f, indent=2, ensure_ascii=False)
+                    print(f"Saved avatar config to: {config_path}")
+                    
+                    # 更新index.json
+                    index_path = os.path.join(os.path.dirname(__file__), "data", "avatars", "index.json")
+                    
+                    # 读取现有的index.json
+                    if os.path.exists(index_path):
+                        with open(index_path, 'r', encoding='utf-8') as f:
+                            index_data = json.load(f)
+                    else:
+                        index_data = []
+                    
+                    # 检查是否已存在该avatar
+                    avatar_exists = False
+                    for item in index_data:
+                        if item.get("id") == name:
+                            avatar_exists = True
+                            break
+                    
+                    # 如果不存在，添加新条目
+                    if not avatar_exists:
+                        index_data.append({
+                            "id": name,
+                            "name": name.replace("_", " ").title(),
+                            "ref": f"{name}/full_imgs/00000000.png"
+                        })
+                        
+                        # 保存更新后的index.json
+                        with open(index_path, 'w', encoding='utf-8') as f:
+                            json.dump(index_data, f, indent=2, ensure_ascii=False)
+                        print(f"Updated index.json with new avatar: {name}")
+                        
+                except Exception as save_err:
+                    print(f"[ERROR] Failed to save avatar config: {save_err}")
+            
+            # 在后台线程中保存配置，不阻塞响应
+            threading.Thread(target=save_avatar_config, daemon=True).start()
+            
+            # 如果有语音文件，也保存它
+            if prompt_voice and prompt_voice.filename:
+                try:
+                    voice_content = await prompt_voice.read()
+                    if len(voice_content) > 0:
+                        avatar_dir = os.path.join(os.path.dirname(__file__), "data", "avatars", name)
+                        voice_filename = f"prompt_voice{os.path.splitext(prompt_voice.filename)[1]}"
+                        voice_path = os.path.join(avatar_dir, voice_filename)
+                        with open(voice_path, 'wb') as f:
+                            f.write(voice_content)
+                        print(f"Saved prompt voice to: {voice_path}")
+                except Exception as voice_err:
+                    print(f"[WARN] Failed to save prompt voice: {voice_err}")
+            
             return {"status": "success", "message": "Avatar created", "image_path": result}
         else:
             print(f"Avatar creation failed for: {name}")

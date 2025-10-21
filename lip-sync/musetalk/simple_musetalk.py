@@ -22,7 +22,7 @@ except ModuleNotFoundError:
     from musetalk.utils.face_parsing import FaceParsing
 
 
-def video2imgs(vid_path, save_path, ext='.png', cut_frame=10000000):
+def video2imgs(vid_path, save_path, ext='.png', cut_frame=500):
     cap = cv2.VideoCapture(vid_path)
     count = 0
     while True:

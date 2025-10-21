@@ -42,19 +42,26 @@ def fetch_avatars():
         data = response.json()
         # 前端期望对象格式：{avatar_name: {clone: bool, description: str, ...}}
         if data.get('status') == 'success' and 'avatars' in data:
-            avatar_list = data['avatars']
-            # 转换为对象格式
-            avatar_dict = {}
-            for avatar_name in avatar_list:
-                avatar_dict[avatar_name] = {
-                    "clone": False,
-                    "description": f"Avatar: {avatar_name}",
-                    "status": "active",
-                    "timbre": "",
-                    "tts_model": "",
-                    "avatar_model": ""
-                }
-            return jsonify(avatar_dict), 200
+            avatars = data['avatars']
+            # 如果avatars已经是字典格式（新版API），直接使用
+            if isinstance(avatars, dict):
+                # 添加clone字段（基于support_clone）
+                for avatar_name, config in avatars.items():
+                    config['clone'] = config.get('support_clone', False)
+                return jsonify(avatars), 200
+            # 如果avatars是列表格式（旧版API），转换为对象格式
+            elif isinstance(avatars, list):
+                avatar_dict = {}
+                for avatar_name in avatars:
+                    avatar_dict[avatar_name] = {
+                        "clone": False,
+                        "description": f"Avatar: {avatar_name}",
+                        "status": "active",
+                        "timbre": "",
+                        "tts_model": "",
+                        "avatar_model": ""
+                    }
+                return jsonify(avatar_dict), 200
         return jsonify(data), response.status_code
     except requests.RequestException as e:
         return jsonify(msg="Failed to connect to avatar service", error=str(e)), 500
@@ -123,7 +130,7 @@ def add_avatar():
             "http://localhost:8606/avatar/add",
             data=data,
             files=files,
-            timeout=200
+            timeout=900  # 15分钟超时，创建avatar需要较长时间
         )
 
         try:
@@ -187,7 +194,7 @@ def get_tts_models():
         return jsonify(msg="Error reading TTS models", error=str(e)), 500
 
 
-@avatar_bp.route("avatar/delete", methods=["POST"])
+@avatar_bp.route("/avatar/delete", methods=["POST"])
 @jwt_required()
 def forward_delete_avatar():
     """Forward avatar deletion request to the avatar service."""
@@ -218,7 +225,7 @@ def forward_delete_avatar():
         return jsonify(msg="Error forwarding to avatar service", error=str(e)), 500
 
 
-@avatar_bp.route("avatar/start", methods=["POST"])
+@avatar_bp.route("/avatar/start", methods=["POST"])
 @jwt_required()
 def forward_start_avatar():
     """Forward avatar start request to the avatar service."""

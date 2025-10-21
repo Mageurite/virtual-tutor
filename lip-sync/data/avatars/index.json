@@ -5,18 +5,18 @@
     "ref": "test_yongen/full_imgs/00000000.png"
   },
   {
-    "id": "aa",
-    "name": "Aa",
-    "ref": "aa/full_imgs/00000000.png"
-  },
-  {
-    "id": "test_avatar_5",
-    "name": "Test Avatar 5",
-    "ref": "test_avatar_5/full_imgs/00000000.png"
-  },
-  {
     "id": "g",
     "name": "G",
     "ref": "g/full_imgs/00000000.png"
+  },
+  {
+    "id": "test_one",
+    "name": "Test One",
+    "ref": "test_one/full_imgs/00000000.png"
+  },
+  {
+    "id": "test_two",
+    "name": "Test Two",
+    "ref": "test_two/full_imgs/00000000.png"
   }
 ]

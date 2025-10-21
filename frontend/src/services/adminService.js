@@ -192,12 +192,12 @@ class AdminService {
                 formData.append('prompt_voice', '');
             }
 
-            console.log('Creating avatar with timeout of 5 minutes...');
+            console.log('Creating avatar with timeout of 15 minutes...');
             const response = await http.post(API_ENDPOINTS.AVATAR_ADD, formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
-                timeout: 300000, // 5分钟超时
+                timeout: 900000, // 15分钟超时
             });
             return { success: true, data: response, message: 'Avatar created successfully' };
         } catch (error) {
