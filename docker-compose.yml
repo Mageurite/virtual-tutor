@@ -16,6 +16,9 @@ services:
       - FLASK_ENV=production
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # Gunicorn并发配置
+      - WORKERS=4              # Worker进程数（可根据CPU调整）
+      - WORKER_CLASS=gevent    # Worker类型：sync/gevent/eventlet
     depends_on:
       - redis
     volumes:

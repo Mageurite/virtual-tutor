@@ -22,6 +22,13 @@ RUN mkdir -p instance uploads static/avatars
 # 暴露端口
 EXPOSE 8203
 
-# 启动命令
-CMD ["python", "run.py"]
+# 设置环境变量
+ENV WORKERS=4
+ENV WORKER_CLASS=gevent
+
+# 启动命令（生产模式 - 使用Gunicorn支持并发）
+CMD ["gunicorn", "--config", "gunicorn_config.py", "app:create_app()"]
+
+# 如需开发模式（不支持并发），可以用：
+# CMD ["python", "run.py"]
 

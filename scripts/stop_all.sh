@@ -67,13 +67,19 @@ fi
 declare -A SERVICES
 SERVICES=(
     ["Frontend"]="react-scripts|node.*frontend:3000"
-    ["Lip-sync"]="python3.*app.py.*musetalk|pt_main_t:8615"
-    ["Avatar管理"]="live_server.py:8606"
+    ["Avatar Manager"]="python3.*api.py.*avatar-manager|avatar-manager/api.py:8607"
+    ["Avatar实例1"]="python.*app.py.*avatar_id.*8615:8615"
+    ["Avatar实例2"]="python.*app.py.*avatar_id.*8616:8616"
+    ["Avatar实例3"]="python.*app.py.*avatar_id.*8617:8617"
+    ["Avatar实例4"]="python.*app.py.*avatar_id.*8618:8618"
+    ["Avatar实例5"]="python.*app.py.*avatar_id.*8619:8619"
+    ["Avatar配置"]="live_server.py:8606"
     ["Edge TTS"]="edge.*server.py|tts.*server.py:8604"
     ["CosyVoice TTS"]="cosyvoice.*server.py:8605"
-    ["LLM"]="python.*api_interface.py:8610"
+    ["LLM (优化版)"]="gunicorn.*api_interface_optimized|python.*api_interface_optimized.py:8611"
+    ["LLM (旧版)"]="python.*api_interface.py:8610"
     ["RAG"]="python.*app.py.*rag:8602"
-    ["Backend"]="python.*run.py:8203"
+    ["Backend"]="gunicorn.*app:create_app|python.*run.py:8203"
 )
 
 # 停止单个服务的函数
@@ -157,7 +163,7 @@ stop_service() {
 }
 
 # 按顺序停止所有服务
-SERVICE_ORDER=("Frontend" "Lip-sync" "Avatar管理" "Edge TTS" "CosyVoice TTS" "LLM" "RAG" "Backend")
+SERVICE_ORDER=("Frontend" "Avatar实例1" "Avatar实例2" "Avatar实例3" "Avatar实例4" "Avatar实例5" "Avatar Manager" "Avatar配置" "Edge TTS" "CosyVoice TTS" "LLM (优化版)" "LLM (旧版)" "RAG" "Backend")
 
 for service in "${SERVICE_ORDER[@]}"; do
     if [ -n "${SERVICES[$service]}" ]; then
@@ -178,7 +184,7 @@ if [ "$FORCE_MODE" = true ]; then
         echo "🔍 通过端口强制清理残留进程..."
     fi
     
-    PORTS=(3000 8615 8606 8605 8604 8610 8602 8203)
+    PORTS=(3000 8619 8618 8617 8616 8615 8607 8606 8605 8604 8611 8610 8602 8203)
     for port in "${PORTS[@]}"; do
         PIDS=$(lsof -ti :$port 2>/dev/null)
         if [ -n "$PIDS" ]; then
@@ -219,11 +225,16 @@ check_port_status() {
 
 ALL_CLEAR=true
 check_port_status 3000 "Frontend" || ALL_CLEAR=false
-check_port_status 8615 "Lip-sync" || ALL_CLEAR=false
-check_port_status 8606 "Avatar管理" || ALL_CLEAR=false
+check_port_status 8619 "Avatar实例5" || ALL_CLEAR=false
+check_port_status 8618 "Avatar实例4" || ALL_CLEAR=false
+check_port_status 8617 "Avatar实例3" || ALL_CLEAR=false
+check_port_status 8616 "Avatar实例2" || ALL_CLEAR=false
+check_port_status 8615 "Avatar实例1" || ALL_CLEAR=false
+check_port_status 8607 "Avatar Manager" || ALL_CLEAR=false
+check_port_status 8606 "Avatar配置" || ALL_CLEAR=false
 check_port_status 8605 "CosyVoice TTS" || ALL_CLEAR=false
 check_port_status 8604 "Edge TTS" || ALL_CLEAR=false
-check_port_status 8610 "LLM" || ALL_CLEAR=false
+check_port_status 8611 "LLM (优化版)" || ALL_CLEAR=false
 check_port_status 8602 "RAG" || ALL_CLEAR=false
 check_port_status 8203 "Backend" || ALL_CLEAR=false
 
@@ -263,8 +274,15 @@ LOG_FILES=(
     "$SCRIPT_DIR/logs/llm.log"
     "$SCRIPT_DIR/logs/edge_tts.log"
     "$SCRIPT_DIR/logs/avatar_manager.log"
+    "$SCRIPT_DIR/logs/live_server.log"
     "$SCRIPT_DIR/logs/frontend.log"
+    "$SCRIPT_DIR/avatar-manager/logs/avatar_manager.log"
+    "$SCRIPT_DIR/avatar-manager/logs/api_stdout.log"
     "$SCRIPT_DIR/backend/error.log"
+    "$SCRIPT_DIR/backend/logs/backend_access.log"
+    "$SCRIPT_DIR/backend/logs/backend_error.log"
+    "$SCRIPT_DIR/llm/logs/llm_access.log"
+    "$SCRIPT_DIR/llm/logs/llm_error.log"
     "$SCRIPT_DIR/rag/app.log"
     "$SCRIPT_DIR/lip-sync/live_server.log"
     "$SCRIPT_DIR/lip-sync/livetalking.log"

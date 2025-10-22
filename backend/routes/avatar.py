@@ -3,21 +3,44 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 import httpx
 from models.user import User
 from services.http_client import http_client
+from services.avatar_session_manager import get_avatar_session_manager
 import os
 import json
+import logging
 
 # Blueprint for avatar-related routes
 avatar_bp = Blueprint("avatar", __name__)
+logger = logging.getLogger(__name__)
 
 
 @avatar_bp.route("/webrtc/<path:path>", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
+@jwt_required(optional=True)  # 允许带或不带JWT
 def webrtc_proxy(path):
-    """Proxy WebRTC requests to port 8615 (bypass port mapping issue)"""
-    webrtc_url = f"http://localhost:8615/{path}"
+    """Proxy WebRTC requests to user's avatar port (supports concurrent users)"""
+    # 尝试获取用户信息来确定端口
+    port = 8615  # 默认端口
+    
+    try:
+        current_user_email = get_jwt_identity()
+        if current_user_email:
+            user = User.query.filter_by(email=current_user_email).first()
+            if user:
+                session_manager = get_avatar_session_manager()
+                user_port = session_manager.get_user_port(user.id)
+                if user_port is not None:
+                    port = user_port
+                    print(f"🔄 Proxying user {user.id} WebRTC to port {port}")
+                else:
+                    print(f"ℹ️ User {user.id} has no avatar mapping, using default port {port}")
+    except Exception as e:
+        # 如果获取用户信息失败，使用默认端口
+        print(f"⚠️  Could not get user info, using default port: {e}")
+    
+    webrtc_url = f"http://localhost:{port}/{path}"
     
     try:
         # Prepare headers
-        headers = {k: v for k, v in request.headers if k.lower() not in ['host', 'content-length']}
+        headers = {k: v for k, v in request.headers if k.lower() not in ['host', 'content-length', 'authorization']}
         
         # Forward request using connection pool
         if request.method == "POST":
@@ -268,33 +291,82 @@ def forward_delete_avatar():
 @avatar_bp.route("/avatar/start", methods=["POST"])
 @jwt_required()
 def forward_start_avatar():
-    """Forward avatar start request to the avatar service."""
+    """Start avatar instance using Avatar Manager (supports concurrent users)."""
     current_user_email = get_jwt_identity()
+    user = User.query.filter_by(email=current_user_email).first()
 
     avatar_name = request.form.get("avatar_name")
     if not avatar_name:
         return jsonify(msg="Missing 'avatar_name' in form-data"), 400
 
+    session_manager = get_avatar_session_manager()
+    
+    # 为每个用户创建唯一的Avatar实例ID（避免多用户冲突）
+    user_avatar_id = f"{avatar_name}_user_{user.id}"
+    
+    # 🔄 切换Avatar时，先停止用户的旧Avatar实例
+    old_avatar_info = session_manager.user_avatar_map.get(user.id)
+    if old_avatar_info:
+        old_avatar_id = old_avatar_info.get('instance_id')  # 获取完整实例ID
+        old_avatar_name = old_avatar_info['avatar_id']
+        
+        # 如果用户切换到不同的Avatar，停止旧的用户专属实例
+        if old_avatar_name != avatar_name and old_avatar_id:
+            try:
+                logger.info(f"🔄 User {user.id} switching from {old_avatar_name} to {avatar_name}, stopping old instance {old_avatar_id}...")
+                stop_response = http_client.post(
+                    "http://localhost:8607/avatar/stop",
+                    json={"avatar_id": old_avatar_id},  # 停止用户专属实例
+                    headers={"Content-Type": "application/json"},
+                    timeout=10.0
+                )
+                logger.info(f"✅ Stopped old avatar instance {old_avatar_id} for user {user.id}")
+            except Exception as e:
+                logger.warning(f"⚠️ Failed to stop old avatar {old_avatar_id}: {e}")
+                # 继续启动新Avatar，即使停止旧Avatar失败
+
     try:
+        # 调用Avatar Manager启动用户专属的Avatar实例
+        # instance_id用于管理，avatar_name是真实Avatar名称
         response = http_client.post(
-            "http://localhost:8606/avatar/start",
-            data={"avatar_name": avatar_name},
+            "http://localhost:8607/avatar/start",
+            json={
+                "avatar_id": user_avatar_id,     # 实例ID（用于管理）：g_user_1
+                "avatar_name": avatar_name       # 真实Avatar名称：g
+            },
+            headers={"Content-Type": "application/json"},
             timeout=60.0
         )
 
         try:
             response_data = response.json()
         except ValueError:
-            return jsonify(msg="Invalid JSON response from avatar service", raw=response.text), 500
+            return jsonify(msg="Invalid JSON response from Avatar Manager", raw=response.text), 500
 
         if response_data.get("status") == "success":
-            return jsonify(response_data), 200
+            avatar_info = response_data.get("data", {})
+            port = avatar_info.get("port")
+            
+            # 保存用户的Avatar端口映射（包含实例ID用于后续停止）
+            session_manager.set_user_avatar(user.id, avatar_name, port, user_avatar_id)
+            logger.info(f"✅ User {user.id} → Avatar {avatar_name} (instance: {user_avatar_id}) on port {port}")
+            
+            # 返回Avatar实例信息
+            return jsonify({
+                "status": "success",
+                "avatar_id": avatar_info.get("avatar_id"),
+                "port": port,
+                "webrtc_url": f"/api/webrtc/offer",  # 使用proxy路径，前端无需知道具体端口
+                "gpu": avatar_info.get("gpu"),
+                "message": f"Avatar started successfully (port {port})"
+            }), 200
         else:
-            return jsonify(msg="Avatar start failed", detail=response_data), 400
+            error_msg = response_data.get("message", "Avatar start failed")
+            return jsonify(msg=error_msg, detail=response_data), 400
 
     except httpx.TimeoutException:
-        return jsonify(msg="Avatar service timeout"), 504
+        return jsonify(msg="Avatar Manager timeout"), 504
     except httpx.RequestError as e:
-        return jsonify(msg="Error forwarding to avatar service", error=str(e)), 500
+        return jsonify(msg="Error connecting to Avatar Manager", error=str(e)), 500
     except Exception as e:
         return jsonify(msg="Unexpected error", error=str(e)), 500

@@ -3,6 +3,9 @@ flask>=2.3.0
 asyncio>=3.4.3
 nest-asyncio>=1.5.0
 
+# WSGI Server (实现并发)
+gunicorn>=23.0.0
+
 # LangChain and LangGraph
 langchain>=0.1.0
 langchain-core>=0.1.0

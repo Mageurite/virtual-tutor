@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import adminService from '../../services/adminService';
 
-// 直接使用动态URL，不依赖config文件
+// 使用Backend的proxy路径，而不是直接连接WebRTC端口
+// 这样Backend可以根据用户动态路由到正确的Avatar实例
 const getWebRTCUrl = () => {
     const hostname = window.location.hostname;
-    return `http://${hostname}:8615`;
+    return `http://${hostname}:8203/api/webrtc`;  // 通过Backend proxy
 };
 
 const getBackendUrl = () => {
@@ -109,9 +110,13 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar, initialLoading }
 
             const offer = pc.localDescription;
             const webrtcUrl = getWebRTCUrl();
+            const token = localStorage.getItem('token'); // 获取token用于用户识别
             const response = await fetch(`${webrtcUrl}/offer`, {
                 body: JSON.stringify({ sdp: offer.sdp, type: offer.type }),
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}` // ⭐ 携带token让Backend识别用户
+                },
                 method: 'POST'
             });
             

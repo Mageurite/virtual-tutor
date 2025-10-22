@@ -9,6 +9,7 @@ from utils.refresh_redis import refresh_redis_only
 import requests
 from models.user import User, db
 from services.redis_client import redis_client
+from services.avatar_session_manager import get_avatar_session_manager
 from models.chat import Session, Message
 from datetime import datetime, timedelta
 import json
@@ -72,6 +73,15 @@ def chat():
             db.session.add(session)
             db.session.commit()
 
+    # Get user's avatar port (默认8615)
+    session_manager = get_avatar_session_manager()
+    avatar_port = session_manager.get_user_port(user.id)
+    if avatar_port is None:
+        avatar_port = 8615  # 使用默认端口
+        print(f"ℹ️ User {user.id} has no avatar mapping, using default port {avatar_port}")
+    else:
+        print(f"🎯 User {user.id} chat will forward to avatar port {avatar_port}")
+
     # Process text input
     text = request.form.get("message")
     if text:
@@ -81,7 +91,7 @@ def chat():
         # Stream LLM response
         try:
             with requests.post(
-                url="http://localhost:8610/chat/stream",
+                url="http://localhost:8611/chat/stream",
                 json={"input": text, "session_id": session.id, "user_id": user.id},
                 stream=True,
                 timeout=60,
@@ -105,7 +115,7 @@ def chat():
                                     "type": "echo",
                                 }
                                 try:
-                                    requests.post("http://localhost:8615/human", json=forward_payload, timeout=10)
+                                    requests.post(f"http://localhost:{avatar_port}/human", json=forward_payload, timeout=10)
                                 except Exception as e:
                                     print(f"[WARN] Final forward failed: {e}")
                                 output_segments.append(buffer)
@@ -119,7 +129,7 @@ def chat():
                                 "type": "echo",
                             }
                             try:
-                                requests.post("http://localhost:8615/human", json=forward_payload, timeout=10)
+                                requests.post(f"http://localhost:{avatar_port}/human", json=forward_payload, timeout=10)
                             except Exception as e:
                                 print(f"[WARN] Forward to video model failed: {e}")
                             output_segments.append(buffer)
@@ -284,7 +294,7 @@ def forward_activate_model():
 
     try:
         response = requests.post(
-            "http://localhost:8610/activate_model",
+            "http://localhost:8611/activate_model",  # 使用优化版LLM服务
             json=data,
             timeout=15
         )
