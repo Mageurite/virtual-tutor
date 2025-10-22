@@ -69,7 +69,7 @@ class RAGCache:
             cache_key = self.get_cache_key(query, user_id)
             cached = self.redis.get(cache_key)
             if cached:
-                logging.info(f"✅ RAG Cache HIT for query: {query[:50]}...")
+                logging.info(f" RAG Cache HIT for query: {query[:50]}...")
                 return json.loads(cached)
         except Exception as e:
             logging.warning(f"Cache get error: {e}")
@@ -84,7 +84,7 @@ class RAGCache:
         try:
             cache_key = self.get_cache_key(query, user_id)
             self.redis.setex(cache_key, self.ttl, json.dumps(result))
-            logging.info(f"💾 Cached RAG result for: {query[:50]}...")
+            logging.info(f" Cached RAG result for: {query[:50]}...")
         except Exception as e:
             logging.warning(f"Cache set error: {e}")
 
@@ -111,20 +111,20 @@ async def fast_query_rewrite(state: AssistantState) -> AssistantState:
     
     # 规则1：如果没有指代词且是新对话，直接返回
     if not has_reference_words(input_text):
-        logging.info("⚡ Fast path: No rewrite needed")
+        logging.info(" Fast path: No rewrite needed")
         return {
             "rewritten_query": input_text
         }
     
     # 规则2：如果有指代词但没有历史，也直接返回
     if not messages or len(messages) < 2:
-        logging.info("⚡ Fast path: No history for rewrite")
+        logging.info(" Fast path: No history for rewrite")
         return {
             "rewritten_query": input_text
         }
     
     # 只有在有指代词且有历史时才使用LLM改写
-    logging.info("🔄 Using LLM for query rewrite")
+    logging.info(" Using LLM for query rewrite")
     try:
         prompt = ChatPromptTemplate.from_messages([
             ("system", "Rewrite the query by resolving references from conversation history. Keep it concise."),
@@ -179,12 +179,12 @@ Output only: normal/harmful"""),
             result = await chain.ainvoke({"input": state["input"]})
             
             if "harmful" in result.lower():
-                logging.warning(f"⚠️ Harmful content detected: {state['input'][:50]}...")
+                logging.warning(f" Harmful content detected: {state['input'][:50]}...")
                 # 实际应用中应该中断生成，这里只记录
                 state["safety_classification"] = "harmful"
                 state["is_safe"] = False
             else:
-                logging.info("✅ Safety check passed")
+                logging.info(" Safety check passed")
                 state["safety_classification"] = "normal"
                 state["is_safe"] = True
                 
@@ -197,7 +197,7 @@ Output only: normal/harmful"""),
     asyncio.create_task(background_check())
     
     # 立即返回，继续主流程
-    logging.info("⚡ Safety check running in background, continuing main flow")
+    logging.info(" Safety check running in background, continuing main flow")
     return {
         "is_safe": True,  # 假设安全，后台会验证
         "safety_classification": "checking"
@@ -258,7 +258,7 @@ Output only one word."""),
             rag_query = await chain.ainvoke({"query": rewritten_query})
             
             # Milvus检索
-            logging.info(f"🔍 RAG query: {rag_query}")
+            logging.info(f" RAG query: {rag_query}")
             api_result = query_milvus_api(
                 question=rag_query.strip(),
                 user_id=user_id,
@@ -292,7 +292,7 @@ Output only one word."""),
             return []
     
     # 并行执行两个任务
-    logging.info("🚀 Starting parallel classification and RAG retrieval")
+    logging.info(" Starting parallel classification and RAG retrieval")
     
     classify_task = asyncio.create_task(classify())
     retrieve_task = asyncio.create_task(retrieve())
@@ -314,7 +314,7 @@ Output only one word."""),
         retrieved_docs = []
     
     elapsed = asyncio.get_event_loop().time() - start_time
-    logging.info(f"✅ Parallel tasks completed in {elapsed:.2f}s")
+    logging.info(f" Parallel tasks completed in {elapsed:.2f}s")
     logging.info(f"   Classification: {classification}")
     logging.info(f"   Retrieved docs: {len(retrieved_docs)}")
     
@@ -370,7 +370,7 @@ Respond concisely and in an academic tone."""),  # 添加简洁要求
         }):
             if first_chunk:
                 ttft = asyncio.get_event_loop().time() - start_time
-                logging.info(f"⚡ Time to first token: {ttft:.3f}s")
+                logging.info(f" Time to first token: {ttft:.3f}s")
                 first_chunk = False
             
             final_response += chunk
@@ -434,7 +434,7 @@ async def benchmark_comparison(question: str, user_id: int = 1, session_id: int 
     from ai_assistant_final import create_assistant_workflow
     
     print("\n" + "="*70)
-    print("🧪 Performance Benchmark: Original vs Optimized")
+    print(" Performance Benchmark: Original vs Optimized")
     print("="*70)
     
     state = {
@@ -451,7 +451,7 @@ async def benchmark_comparison(question: str, user_id: int = 1, session_id: int 
     }
     
     # 测试原版
-    print("\n📊 Testing ORIGINAL workflow...")
+    print("\n Testing ORIGINAL workflow...")
     original_workflow = create_assistant_workflow()
     original_app = original_workflow.compile()
     
@@ -461,7 +461,7 @@ async def benchmark_comparison(question: str, user_id: int = 1, session_id: int 
     original_time = asyncio.get_event_loop().time() - start
     
     # 测试优化版
-    print("\n📊 Testing OPTIMIZED workflow...")
+    print("\n Testing OPTIMIZED workflow...")
     optimized_workflow = create_optimized_workflow()
     optimized_app = optimized_workflow.compile()
     
@@ -474,7 +474,7 @@ async def benchmark_comparison(question: str, user_id: int = 1, session_id: int 
     improvement = ((original_time - optimized_time) / original_time) * 100
     
     print("\n" + "="*70)
-    print("📈 Results:")
+    print(" Results:")
     print("="*70)
     print(f"Original workflow:  {original_time:.2f}s")
     print(f"Optimized workflow: {optimized_time:.2f}s")

@@ -60,6 +60,9 @@ class BaseTTS:
 
         self.msgqueue = Queue()
         self.state = State.RUNNING
+        
+        # 创建持久化的事件循环用于异步操作
+        self.loop = None
 
     def flush_talk(self):
         self.msgqueue.queue.clear()
@@ -74,14 +77,26 @@ class BaseTTS:
         process_thread.start()
     
     def process_tts(self,quit_event):        
-        while not quit_event.is_set():
-            try:
-                msg = self.msgqueue.get(block=True, timeout=1)
-                self.state=State.RUNNING
-            except queue.Empty:
-                continue
-            self.txt_to_audio(msg)
-        logger.info('ttsreal thread stop')
+        # 为这个线程创建事件循环
+        self.loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self.loop)
+        
+        try:
+            while not quit_event.is_set():
+                try:
+                    msg = self.msgqueue.get(block=True, timeout=1)
+                    self.state=State.RUNNING
+                except queue.Empty:
+                    continue
+                
+                # 如果是异步方法，使用事件循环执行
+                if asyncio.iscoroutinefunction(self.txt_to_audio):
+                    self.loop.run_until_complete(self.txt_to_audio(msg))
+                else:
+                    self.txt_to_audio(msg)
+        finally:
+            self.loop.close()
+            logger.info('ttsreal thread stop')
     
     def txt_to_audio(self,msg):
         pass
@@ -89,37 +104,107 @@ class BaseTTS:
 
 ###########################################################################################
 class EdgeTTS(BaseTTS):
-    def txt_to_audio(self,msg):
-        voicename = self.opt.REF_FILE #"zh-CN-YunxiaNeural"
-        text,textevent = msg
-        t = time.time()
-        asyncio.new_event_loop().run_until_complete(self.__main(voicename,text))
-        logger.info(f'-------edge tts time:{time.time()-t:.4f}s')
-        if self.input_stream.getbuffer().nbytes<=0: #edgetts err
-            logger.error('edgetts err!!!!!')
-            return
+    """优化的EdgeTTS - 异步流式处理，降低延迟"""
+    
+    def __init__(self, opt, parent):
+        super().__init__(opt, parent)
+        # 创建音频缓冲区用于暂存不完整的chunk
+        self.audio_buffer = np.array([], dtype=np.float32)
+    
+    async def txt_to_audio(self, msg):
+        """异步流式TTS转换，边生成边播放"""
+        voicename = self.opt.REF_FILE
+        text, textevent = msg
         
-        self.input_stream.seek(0)
-        stream = self.__create_bytes_stream(self.input_stream)
-        streamlen = stream.shape[0]
-        idx=0
-        while streamlen >= self.chunk and self.state==State.RUNNING:
-            eventpoint=None
-            streamlen -= self.chunk
-            if idx==0:
-                eventpoint={'status':'start','text':text,'msgevent':textevent}
-            elif streamlen<self.chunk:
-                eventpoint={'status':'end','text':text,'msgevent':textevent}
-            self.parent.put_audio_frame(stream[idx:idx+self.chunk],eventpoint)
-            idx += self.chunk
-        #if streamlen>0:  #skip last frame(not 20ms)
-        #    self.queue.put(stream[idx:])
-        self.input_stream.seek(0)
-        self.input_stream.truncate() 
-
+        t_start = time.time()
+        logger.info(f'[EdgeTTS] Starting TTS for text: {text[:50]}...')
+        
+        try:
+            communicate = edge_tts.Communicate(text, voicename)
+            
+            first_chunk = True
+            chunk_count = 0
+            
+            # 流式接收音频块
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio" and self.state == State.RUNNING:
+                    chunk_data = chunk["data"]
+                    chunk_count += 1
+                    
+                    if first_chunk:
+                        elapsed = time.time() - t_start
+                        logger.info(f'[EdgeTTS] Time to first audio chunk: {elapsed:.4f}s')
+                        first_chunk = False
+                    
+                    # 立即处理这个音频块，边接收边播放
+                    await self._process_audio_chunk(chunk_data, text, textevent, 
+                                                    is_first=chunk_count==1)
+                    
+                elif chunk["type"] == "WordBoundary":
+                    pass
+            
+            # 处理缓冲区中剩余的音频
+            if len(self.audio_buffer) > 0:
+                eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                # 填充到chunk大小
+                padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
+                final_chunk = np.concatenate([self.audio_buffer, padding])
+                self.parent.put_audio_frame(final_chunk, eventpoint)
+                self.audio_buffer = np.array([], dtype=np.float32)
+            else:
+                # 发送结束信号
+                eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
+            
+            total_time = time.time() - t_start
+            logger.info(f'[EdgeTTS] Total TTS time: {total_time:.4f}s, chunks: {chunk_count}')
+            
+        except Exception as e:
+            logger.exception('[EdgeTTS] Error during TTS conversion')
+    
+    async def _process_audio_chunk(self, chunk_data: bytes, text: str, textevent, is_first: bool):
+        """处理单个音频块，立即转换并发送"""
+        try:
+            # 解码音频数据
+            audio_io = BytesIO(chunk_data)
+            stream, sample_rate = sf.read(audio_io)
+            
+            # 转换为float32
+            stream = stream.astype(np.float32)
+            
+            # 处理多声道
+            if stream.ndim > 1:
+                stream = stream[:, 0]
+            
+            # 重采样
+            if sample_rate != self.sample_rate and len(stream) > 0:
+                stream = resampy.resample(x=stream, sr_orig=sample_rate, sr_new=self.sample_rate)
+            
+            # 将新数据加入缓冲区
+            self.audio_buffer = np.concatenate([self.audio_buffer, stream])
+            
+            # 发送完整的chunk
+            idx = 0
+            while len(self.audio_buffer) >= self.chunk and self.state == State.RUNNING:
+                eventpoint = None
+                if is_first and idx == 0:
+                    eventpoint = {'status':'start', 'text':text, 'msgevent':textevent}
+                    is_first = False
+                
+                # 提取一个chunk并发送
+                chunk_to_send = self.audio_buffer[:self.chunk]
+                self.parent.put_audio_frame(chunk_to_send, eventpoint)
+                
+                # 移除已发送的数据
+                self.audio_buffer = self.audio_buffer[self.chunk:]
+                idx += 1
+                
+        except Exception as e:
+            logger.exception('[EdgeTTS] Error processing audio chunk')
+    
     def __create_bytes_stream(self,byte_stream):
-        #byte_stream=BytesIO(buffer)
-        stream, sample_rate = sf.read(byte_stream) # [T*sample_rate,] float64
+        """兼容方法，保留用于其他可能的调用"""
+        stream, sample_rate = sf.read(byte_stream)
         logger.info(f'[INFO]tts audio stream {sample_rate}: {stream.shape}')
         stream = stream.astype(np.float32)
 
@@ -132,24 +217,6 @@ class EdgeTTS(BaseTTS):
             stream = resampy.resample(x=stream, sr_orig=sample_rate, sr_new=self.sample_rate)
 
         return stream
-    
-    async def __main(self,voicename: str, text: str):
-        try:
-            communicate = edge_tts.Communicate(text, voicename)
-
-            #with open(OUTPUT_FILE, "wb") as file:
-            first = True
-            async for chunk in communicate.stream():
-                if first:
-                    first = False
-                if chunk["type"] == "audio" and self.state==State.RUNNING:
-                    #self.push_audio(chunk["data"])
-                    self.input_stream.write(chunk["data"])
-                    #file.write(chunk["data"])
-                elif chunk["type"] == "WordBoundary":
-                    pass
-        except Exception as e:
-            logger.exception('edgetts')
 
 ###########################################################################################
 class FishTTS(BaseTTS):

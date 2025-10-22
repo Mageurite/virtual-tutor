@@ -78,9 +78,9 @@ def chat():
     avatar_port = session_manager.get_user_port(user.id)
     if avatar_port is None:
         avatar_port = 8615  # 使用默认端口
-        print(f"ℹ️ User {user.id} has no avatar mapping, using default port {avatar_port}")
+        print(f" User {user.id} has no avatar mapping, using default port {avatar_port}")
     else:
-        print(f"🎯 User {user.id} chat will forward to avatar port {avatar_port}")
+        print(f" User {user.id} chat will forward to avatar port {avatar_port}")
 
     # Process text input
     text = request.form.get("message")

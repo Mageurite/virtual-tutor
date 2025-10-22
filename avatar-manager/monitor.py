@@ -8,7 +8,7 @@ try:
     PYNVML_AVAILABLE = True
 except ImportError:
     PYNVML_AVAILABLE = False
-    print("⚠️ 警告: pynvml未安装，GPU监控功能将不可用")
+    print(" 警告: pynvml未安装，GPU监控功能将不可用")
     print("   安装: pip install nvidia-ml-py3")
 
 logger = logging.getLogger('Monitor')

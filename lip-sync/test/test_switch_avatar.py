@@ -20,20 +20,20 @@ def test_avatar_preview():
             # Check response headers to confirm if it's an image
             content_type = response.headers.get('content-type', '')
             if 'image/png' in content_type:
-                print("✓ Successfully retrieved PNG image data")
+                print(" Successfully retrieved PNG image data")
                 print(f"Image size: {len(response.content)} bytes")
                 
                 # Optional: Save image locally for verification
                 with open(f"preview_{data['avatar_name']}.png", "wb") as f:
                     f.write(response.content)
-                print(f"✓ Image saved as preview_{data['avatar_name']}.png")
+                print(f" Image saved as preview_{data['avatar_name']}.png")
             else:
-                print(f"✗ Response is not a PNG image, Content-Type: {content_type}")
+                print(f" Response is not a PNG image, Content-Type: {content_type}")
                 print(f"Response content: {response.text}")
         elif response.status_code == 404:
-            print(f"✗ Avatar or preview image not found: {response.json().get('detail')}")
+            print(f" Avatar or preview image not found: {response.json().get('detail')}")
         else:
-            print(f"✗ Request failed: {response.text}")
+            print(f" Request failed: {response.text}")
             
     except Exception as e:
         print(f"Error occurred during test: {e}")
@@ -55,7 +55,7 @@ def test_delete_avatar():
             print(f"Response content: {result}")
             
             if result.get("status") == "success":
-                print(f"✓ Avatar deleted successfully: {result.get('message')}")
+                print(f" Avatar deleted successfully: {result.get('message')}")
             else:
                 print(f"Deletion failed: {result.get('message')}")
         else:
@@ -102,17 +102,17 @@ def test_switch_avatar_success():
             if result.get("status") == "success":
                 message = result.get("message", "")
                 if "avatar" in message.lower() and "port" in message.lower():
-                    print("✓ Successfully switched Avatar, response contains correct avatar and port information")
-                    print(f"✓ Switch message: {message}")
+                    print(" Successfully switched Avatar, response contains correct avatar and port information")
+                    print(f" Switch message: {message}")
                 else:
-                    print("✗ Response missing required avatar or port information")
+                    print(" Response missing required avatar or port information")
             else:
-                print(f"✗ Switch failed: {result.get('message')}")
+                print(f" Switch failed: {result.get('message')}")
         else:
-            print(f"✗ Request failed: {response.text}")
+            print(f" Request failed: {response.text}")
             
     except Exception as e:
-        print(f"✗ Error occurred during test: {e}")
+        print(f" Error occurred during test: {e}")
 
 # 9.2 Switch Avatar with Invalid Avatar ID
 def test_switch_avatar_invalid_id():
@@ -145,18 +145,18 @@ def test_switch_avatar_invalid_id():
             print(f"Response content: {result}")
             
             if result.get("status") == "error":
-                print("✓ Correctly returned error status")
-                print(f"✓ Error message: {result.get('message')}")
+                print(" Correctly returned error status")
+                print(f" Error message: {result.get('message')}")
             else:
-                print("✗ Should have returned error status, but returned success")
+                print(" Should have returned error status, but returned success")
         else:
             print(f"Request failed, status code: {response.status_code}")
             print(f"Response content: {response.text}")
             
     except requests.Timeout:
-        print("✓ Request timed out, this is expected behavior when using invalid avatar_id")
+        print(" Request timed out, this is expected behavior when using invalid avatar_id")
     except Exception as e:
-        print(f"✗ Error occurred during test: {e}")
+        print(f" Error occurred during test: {e}")
 
 # 9.3 Switch Avatar with Invalid Reference File
 def test_switch_avatar_invalid_ref_file():
@@ -191,20 +191,20 @@ def test_switch_avatar_invalid_ref_file():
             if result.get("status") == "error":
                 message = result.get("message", "")
                 if "file" in message.lower() or "exist" in message.lower() or "path" in message.lower():
-                    print("✓ Correctly identified and returned file path error")
-                    print(f"✓ Error message: {message}")
+                    print(" Correctly identified and returned file path error")
+                    print(f" Error message: {message}")
                 else:
-                    print("✓ Returned error status, but error message may not be clear enough")
+                    print(" Returned error status, but error message may not be clear enough")
                     print(f"Error message: {message}")
             else:
-                print("✗ Should have returned error status, but returned success")
+                print(" Should have returned error status, but returned success")
         else:
             print(f"Request failed, status code: {response.status_code}")
             
     except requests.Timeout:
-        print("✓ Request timed out, this may be expected behavior due to invalid reference file")
+        print(" Request timed out, this may be expected behavior due to invalid reference file")
     except Exception as e:
-        print(f"✗ Error occurred during test: {e}")
+        print(f" Error occurred during test: {e}")
 
 # 9.4 Switch Avatar with Missing Parameters
 def test_switch_avatar_missing_params():
@@ -231,12 +231,12 @@ def test_switch_avatar_missing_params():
         print(f"Response content: {response.text}")
         
         if response.status_code == 422:
-            print("✓ Correctly returned parameter validation error (422)")
+            print(" Correctly returned parameter validation error (422)")
         else:
-            print(f"✗ Expected 422 status code, but received {response.status_code}")
+            print(f" Expected 422 status code, but received {response.status_code}")
             
     except Exception as e:
-        print(f"✗ Error occurred during test: {e}")
+        print(f" Error occurred during test: {e}")
     
     # Test missing ref_file
     print("\n--- Testing missing ref_file ---")
@@ -248,12 +248,12 @@ def test_switch_avatar_missing_params():
         print(f"Response content: {response.text}")
         
         if response.status_code == 422:
-            print("✓ Correctly returned parameter validation error (422)")
+            print(" Correctly returned parameter validation error (422)")
         else:
-            print(f"✗ Expected 422 status code, but received {response.status_code}")
+            print(f" Expected 422 status code, but received {response.status_code}")
             
     except Exception as e:
-        print(f"✗ Error occurred during test: {e}")
+        print(f" Error occurred during test: {e}")
 
 # 9.5 Switch Avatar Port Conflict Handling
 def test_switch_avatar_port_conflict():
@@ -284,7 +284,7 @@ def test_switch_avatar_port_conflict():
         if response1.status_code == 200:
             result1 = response1.json()
             if result1.get("status") == "success":
-                print("✓ First Avatar service started successfully")
+                print(" First Avatar service started successfully")
                 
                 # Wait for a while to ensure the service is fully started
                 time.sleep(5)
@@ -302,21 +302,21 @@ def test_switch_avatar_port_conflict():
                 if response2.status_code == 200:
                     result2 = response2.json()
                     if result2.get("status") == "success":
-                        print("✓ Second Avatar service started successfully")
-                        print("✓ Port conflict handling normal, old service correctly replaced")
+                        print(" Second Avatar service started successfully")
+                        print(" Port conflict handling normal, old service correctly replaced")
                     else:
-                        print(f"✗ Second start failed: {result2.get('message')}")
+                        print(f" Second start failed: {result2.get('message')}")
                 else:
-                    print(f"✗ Second start request failed: {response2.text}")
+                    print(f" Second start request failed: {response2.text}")
             else:
-                print(f"✗ First start failed: {result1.get('message')}")
+                print(f" First start failed: {result1.get('message')}")
         else:
-            print(f"✗ First start request failed: {response1.text}")
+            print(f" First start request failed: {response1.text}")
             
     except requests.Timeout:
-        print("✗ Request timeout, service startup may be taking too long")
+        print(" Request timeout, service startup may be taking too long")
     except Exception as e:
-        print(f"✗ Error occurred during test: {e}")
+        print(f" Error occurred during test: {e}")
 
 # Run all Switch Avatar related tests
 def run_switch_avatar_tests():

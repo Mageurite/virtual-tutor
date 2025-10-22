@@ -1,0 +1,26 @@
+{
+  "timestamp": "2025-10-21T16:09:32.316226",
+  "question": "Can you explain what a virtual tutor is?",
+  "tests": {
+    "llm_only": {
+      "success": true,
+      "first_token_latency": 0.02261972427368164,
+      "total_latency": 0.0246889591217041,
+      "response_length": 92,
+      "response_text": "Sorry, your question couldn't be processed due to safety concerns. Please try rephrasing it."
+    },
+    "backend_full": {
+      "success": true,
+      "backend_total_latency": 0.02974081039428711,
+      "response_text": "Sorry, your question couldn't be processed due to safety concerns. Please try rephrasing it.",
+      "response_length": 92,
+      "note": "This is the total backend processing time including LLM and forwarding to Lip-sync"
+    }
+  },
+  "analysis": {
+    "llm_time": 0.0246889591217041,
+    "backend_time": 0.02974081039428711,
+    "overhead": 0.005051851272583008,
+    "estimated_user_latency": 0.12974081039428711
+  }
+}

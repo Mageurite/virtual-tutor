@@ -60,7 +60,7 @@ class VideoBGExecutor(Executor):
         mask = cv.resize(mask, (w, h), cv.INTER_NEAREST)
         mask = 1.0 - mask                              # 人物=1
         mask = cv.GaussianBlur(mask, (15, 15), 0)
-        return mask[..., None]                         # H×W×1
+        return mask[..., None]                         # HW1
 
     @staticmethod
     def _compose(frame, mask, mode, kernel, bg_img=None):
@@ -161,7 +161,7 @@ if __name__ == "__main__":
     dep = Deployment(uses=VideoBGExecutor, port=PORT, timeout_ready=-1)
 
     with dep:
-        print(f"✅ 服务已启动，端口 {PORT}")
+        print(f" 服务已启动，端口 {PORT}")
         dep.block()
 
 

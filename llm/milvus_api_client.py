@@ -206,9 +206,9 @@ def test_milvus_api():
     print(f"query result: {json.dumps(result, indent=2, ensure_ascii=False)}")
     
     if "error" in result:
-        print(f"❌ query failed: {result['error']}")
+        print(f" query failed: {result['error']}")
     else:
-        print(f"✅ query successful, returned {len(result.get('hits', []))} results")
+        print(f" query successful, returned {len(result.get('hits', []))} results")
 
 if __name__ == "__main__":
     test_milvus_api()

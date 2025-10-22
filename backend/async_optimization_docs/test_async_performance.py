@@ -26,13 +26,13 @@ async def test_single_request(client: httpx.AsyncClient, endpoint: str) -> Tuple
         return elapsed, response.status_code
     except Exception as e:
         elapsed = time.time() - start
-        print(f"❌ 错误: {e}")
+        print(f" 错误: {e}")
         return elapsed, -1
 
 
 async def test_concurrent_requests(num_requests: int, endpoint: str) -> dict:
     """测试并发请求性能"""
-    print(f"\n🧪 测试 {num_requests} 个并发请求到 {endpoint}")
+    print(f"\n 测试 {num_requests} 个并发请求到 {endpoint}")
     print("-" * 60)
     
     async with httpx.AsyncClient(timeout=30.0) as client:
@@ -77,7 +77,7 @@ async def test_concurrent_requests(num_requests: int, endpoint: str) -> dict:
 
 def print_results(result: dict):
     """打印测试结果"""
-    print(f"\n📊 测试结果:")
+    print(f"\n 测试结果:")
     print(f"  总请求数: {result['num_requests']}")
     print(f"  总耗时: {result['total_time']:.2f}秒")
     print(f"  成功率: {result['success_rate']:.1f}% ({result['success_count']}/{result['num_requests']})")
@@ -88,19 +88,19 @@ def print_results(result: dict):
     
     # 性能评估
     if result['avg_response_time'] < 1.0:
-        print(f"  ✅ 性能优秀")
+        print(f"   性能优秀")
     elif result['avg_response_time'] < 3.0:
-        print(f"  👍 性能良好")
+        print(f"   性能良好")
     elif result['avg_response_time'] < 5.0:
-        print(f"  ⚠️  性能一般")
+        print(f"    性能一般")
     else:
-        print(f"  ❌ 性能较差")
+        print(f"   性能较差")
 
 
 async def run_performance_tests():
     """运行完整的性能测试套件"""
     print("=" * 60)
-    print("🚀 Backend到Avatar转发性能测试")
+    print(" Backend到Avatar转发性能测试")
     print("=" * 60)
     
     # 测试端点（不需要认证的）
@@ -116,7 +116,7 @@ async def run_performance_tests():
     
     for num_requests, endpoint, description in test_cases:
         print(f"\n{'=' * 60}")
-        print(f"📋 {description}")
+        print(f" {description}")
         result = await test_concurrent_requests(num_requests, endpoint)
         print_results(result)
         results.append((description, result))
@@ -126,7 +126,7 @@ async def run_performance_tests():
     
     # 生成对比报告
     print("\n" + "=" * 60)
-    print("📈 性能对比总结")
+    print(" 性能对比总结")
     print("=" * 60)
     print(f"\n{'场景':<15} {'并发数':<8} {'总耗时(s)':<12} {'平均响应(s)':<15} {'吞吐量(req/s)':<15}")
     print("-" * 70)
@@ -147,22 +147,22 @@ async def run_performance_tests():
         actual_time = concurrent['total_time']
         speedup = theoretical_serial_time / actual_time
         
-        print(f"\n🎯 优化效果分析:")
+        print(f"\n 优化效果分析:")
         print(f"  理论串行时间: {theoretical_serial_time:.2f}秒")
         print(f"  实际并发时间: {actual_time:.2f}秒")
         print(f"  加速比: {speedup:.2f}x")
         
         if speedup > 5:
-            print(f"  ✅ 异步优化效果显著！")
+            print(f"   异步优化效果显著！")
         elif speedup > 2:
-            print(f"  👍 异步优化有明显效果")
+            print(f"   异步优化有明显效果")
         else:
-            print(f"  ⚠️  异步优化效果不明显，可能存在其他瓶颈")
+            print(f"    异步优化效果不明显，可能存在其他瓶颈")
 
 
 async def quick_test():
     """快速测试：验证端点是否可用"""
-    print("🔍 快速检查端点可用性...")
+    print(" 快速检查端点可用性...")
     
     endpoints = [
         "/api/avatar/list",
@@ -173,10 +173,10 @@ async def quick_test():
         for endpoint in endpoints:
             try:
                 response = await client.get(f"{BASE_URL}{endpoint}")
-                status = "✅" if response.status_code == 200 else "⚠️"
+                status = "" if response.status_code == 200 else ""
                 print(f"{status} {endpoint}: {response.status_code}")
             except Exception as e:
-                print(f"❌ {endpoint}: {str(e)}")
+                print(f" {endpoint}: {str(e)}")
 
 
 if __name__ == "__main__":
@@ -199,7 +199,7 @@ if __name__ == "__main__":
         asyncio.run(quick_test())
         
         # 询问是否继续完整测试
-        print("\n⏸️  快速检查完成")
+        print("\n  快速检查完成")
         response = input("是否继续完整性能测试？(y/n): ")
         
         if response.lower() == 'y':
@@ -208,9 +208,9 @@ if __name__ == "__main__":
             print("测试已取消")
             
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试被用户中断")
+        print("\n\n  测试被用户中断")
     except Exception as e:
-        print(f"\n❌ 测试失败: {e}")
+        print(f"\n 测试失败: {e}")
         import traceback
         traceback.print_exc()
 

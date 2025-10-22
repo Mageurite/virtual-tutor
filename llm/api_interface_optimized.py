@@ -48,7 +48,7 @@ def chat_stream_optimized():
         input_text = data['input']
         model = data.get('model', "mistral-nemo:12b-instruct-2407-fp16")
         
-        logging.info(f"🚀 Optimized request - User: {user_id}, Session: {session_id}")
+        logging.info(f" Optimized request - User: {user_id}, Session: {session_id}")
         logging.info(f"   Query: {input_text}")
         
         # 创建输入状态
@@ -101,14 +101,14 @@ def chat_stream_optimized():
                             if first_chunk_time is None:
                                 first_chunk_time = asyncio.get_event_loop().time()
                                 ttft = first_chunk_time - request_start
-                                logging.info(f"⚡ Time to First Token: {ttft:.3f}s")
+                                logging.info(f" Time to First Token: {ttft:.3f}s")
                             
                             final_response += chunk_data['chunk']
                             q.put(f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n".encode('utf-8'))
                         
                         # 完成信号
                         total_time = asyncio.get_event_loop().time() - request_start
-                        logging.info(f"✅ Request completed in {total_time:.3f}s")
+                        logging.info(f" Request completed in {total_time:.3f}s")
                         
                         q.put(f"data: {json.dumps({
                             'status': 'finished',
@@ -212,14 +212,14 @@ if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8611  # 默认8611，避免冲突
     
     print("\n" + "="*70)
-    print("🚀 Starting OPTIMIZED LLM Service")
+    print(" Starting OPTIMIZED LLM Service")
     print("="*70)
     print(f"Port: {port}")
     print("Optimizations:")
-    print("  ✅ Parallel RAG and classification")
-    print("  ✅ Async safety check")
-    print("  ✅ Fast query rewrite")
-    print("  ✅ RAG caching")
+    print("   Parallel RAG and classification")
+    print("   Async safety check")
+    print("   Fast query rewrite")
+    print("   RAG caching")
     print("\nEndpoints:")
     print("  POST /chat/stream  - Optimized streaming chat")
     print("  POST /benchmark    - Run performance comparison")

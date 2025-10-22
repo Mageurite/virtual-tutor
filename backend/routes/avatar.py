@@ -29,12 +29,12 @@ def webrtc_proxy(path):
                 user_port = session_manager.get_user_port(user.id)
                 if user_port is not None:
                     port = user_port
-                    print(f"🔄 Proxying user {user.id} WebRTC to port {port}")
+                    print(f" Proxying user {user.id} WebRTC to port {port}")
                 else:
-                    print(f"ℹ️ User {user.id} has no avatar mapping, using default port {port}")
+                    print(f" User {user.id} has no avatar mapping, using default port {port}")
     except Exception as e:
         # 如果获取用户信息失败，使用默认端口
-        print(f"⚠️  Could not get user info, using default port: {e}")
+        print(f"  Could not get user info, using default port: {e}")
     
     webrtc_url = f"http://localhost:{port}/{path}"
     
@@ -304,7 +304,7 @@ def forward_start_avatar():
     # 为每个用户创建唯一的Avatar实例ID（避免多用户冲突）
     user_avatar_id = f"{avatar_name}_user_{user.id}"
     
-    # 🔄 切换Avatar时，先停止用户的旧Avatar实例
+    #  切换Avatar时，先停止用户的旧Avatar实例
     old_avatar_info = session_manager.user_avatar_map.get(user.id)
     if old_avatar_info:
         old_avatar_id = old_avatar_info.get('instance_id')  # 获取完整实例ID
@@ -313,16 +313,16 @@ def forward_start_avatar():
         # 如果用户切换到不同的Avatar，停止旧的用户专属实例
         if old_avatar_name != avatar_name and old_avatar_id:
             try:
-                logger.info(f"🔄 User {user.id} switching from {old_avatar_name} to {avatar_name}, stopping old instance {old_avatar_id}...")
+                logger.info(f" User {user.id} switching from {old_avatar_name} to {avatar_name}, stopping old instance {old_avatar_id}...")
                 stop_response = http_client.post(
                     "http://localhost:8607/avatar/stop",
                     json={"avatar_id": old_avatar_id},  # 停止用户专属实例
                     headers={"Content-Type": "application/json"},
                     timeout=10.0
                 )
-                logger.info(f"✅ Stopped old avatar instance {old_avatar_id} for user {user.id}")
+                logger.info(f" Stopped old avatar instance {old_avatar_id} for user {user.id}")
             except Exception as e:
-                logger.warning(f"⚠️ Failed to stop old avatar {old_avatar_id}: {e}")
+                logger.warning(f" Failed to stop old avatar {old_avatar_id}: {e}")
                 # 继续启动新Avatar，即使停止旧Avatar失败
 
     try:
@@ -349,7 +349,7 @@ def forward_start_avatar():
             
             # 保存用户的Avatar端口映射（包含实例ID用于后续停止）
             session_manager.set_user_avatar(user.id, avatar_name, port, user_avatar_id)
-            logger.info(f"✅ User {user.id} → Avatar {avatar_name} (instance: {user_avatar_id}) on port {port}")
+            logger.info(f" User {user.id} → Avatar {avatar_name} (instance: {user_avatar_id}) on port {port}")
             
             # 返回Avatar实例信息
             return jsonify({

@@ -192,12 +192,12 @@ class AvatarManager:
             instance = AvatarInstance(avatar_id, port, gpu_id, process, real_avatar_name)
             self.instances[avatar_id] = instance
             
-            logger.info(f"✅ Avatar {avatar_id} 启动成功 (PID: {process.pid})")
+            logger.info(f" Avatar {avatar_id} 启动成功 (PID: {process.pid})")
             
             return instance.get_info()
             
         except Exception as e:
-            logger.error(f"❌ 启动Avatar {avatar_id} 失败: {e}")
+            logger.error(f" 启动Avatar {avatar_id} 失败: {e}")
             raise
     
     def stop(self, avatar_id: str, force: bool = True):
@@ -212,7 +212,7 @@ class AvatarManager:
         
         try:
             # 强制终止整个进程树（包括所有子进程）
-            logger.info(f"💀 强制终止Avatar {avatar_id} (PID: {instance.pid}) 及其子进程")
+            logger.info(f" 强制终止Avatar {avatar_id} (PID: {instance.pid}) 及其子进程")
             try:
                 parent = psutil.Process(instance.pid)
                 children = parent.children(recursive=True)
@@ -220,7 +220,7 @@ class AvatarManager:
                 # 先杀所有子进程
                 for child in children:
                     try:
-                        logger.info(f"  💀 杀死子进程 PID: {child.pid}")
+                        logger.info(f"   杀死子进程 PID: {child.pid}")
                         os.kill(child.pid, signal.SIGKILL)
                     except:
                         pass
@@ -233,39 +233,39 @@ class AvatarManager:
                 subprocess.run(['pkill', '-9', '-f', f'app.py.*{port}'], check=False)
             
             # 等待GPU显存完全释放
-            logger.info(f"⏳ 等待3秒让GPU显存完全释放...")
+            logger.info(f" 等待3秒让GPU显存完全释放...")
             time.sleep(3)
             
-            # 🔍 暂时注释掉自动删除log（用于调试）
+            #  暂时注释掉自动删除log（用于调试）
             # log_dir = os.path.abspath(os.path.dirname(LOG_FILE))
             # log_file_path = os.path.join(log_dir, f'avatar_{avatar_id}_{port}.log')
             # if os.path.exists(log_file_path):
             #     try:
             #         os.remove(log_file_path)
-            #         logger.info(f"🗑️ 已删除log文件: {log_file_path}")
+            #         logger.info(f" 已删除log文件: {log_file_path}")
             #     except Exception as log_err:
-            #         logger.warning(f"⚠️ 删除log文件失败: {log_err}")
+            #         logger.warning(f" 删除log文件失败: {log_err}")
             
             # 从列表中移除
             del self.instances[avatar_id]
-            logger.info(f"✅ Avatar {avatar_id} 已停止，GPU显存已释放")
+            logger.info(f" Avatar {avatar_id} 已停止，GPU显存已释放")
             
         except ProcessLookupError:
             # 进程已不存在
-            # 🔍 暂时注释掉自动删除log（用于调试）
+            #  暂时注释掉自动删除log（用于调试）
             # log_dir = os.path.abspath(os.path.dirname(LOG_FILE))
             # log_file_path = os.path.join(log_dir, f'avatar_{avatar_id}_{port}.log')
             # if os.path.exists(log_file_path):
             #     try:
             #         os.remove(log_file_path)
-            #         logger.info(f"🗑️ 已删除log文件: {log_file_path}")
+            #         logger.info(f" 已删除log文件: {log_file_path}")
             #     except:
             #         pass
             
             del self.instances[avatar_id]
             logger.info(f"Avatar {avatar_id} 进程已不存在")
         except Exception as e:
-            logger.error(f"❌ 停止Avatar {avatar_id} 失败: {e}")
+            logger.error(f" 停止Avatar {avatar_id} 失败: {e}")
             raise
     
     def stop_all(self):
@@ -332,7 +332,7 @@ class AvatarManager:
         
         for avatar_id, instance in list(self.instances.items()):
             if not instance.is_running():
-                logger.warning(f"⚠️ Avatar {avatar_id} 进程异常退出，尝试重启")
+                logger.warning(f" Avatar {avatar_id} 进程异常退出，尝试重启")
                 try:
                     self.restart(avatar_id)
                 except Exception as e:

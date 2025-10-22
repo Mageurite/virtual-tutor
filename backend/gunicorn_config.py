@@ -45,17 +45,17 @@ graceful_timeout = 30
 # Hooks
 def on_starting(server):
     """服务启动时执行"""
-    print(f"🚀 Starting Gunicorn with {workers} {worker_class} workers")
-    print(f"📍 Binding to {bind}")
-    print(f"⏱️  Timeout: {timeout}s")
+    print(f" Starting Gunicorn with {workers} {worker_class} workers")
+    print(f" Binding to {bind}")
+    print(f"  Timeout: {timeout}s")
 
 def worker_int(worker):
     """Worker被SIGINT中断时"""
-    print(f"⚠️  Worker {worker.pid} received INT signal")
+    print(f"  Worker {worker.pid} received INT signal")
 
 def post_worker_init(worker):
     """Worker初始化完成后"""
-    print(f"✅ Worker {worker.pid} initialized")
+    print(f" Worker {worker.pid} initialized")
 
 
 

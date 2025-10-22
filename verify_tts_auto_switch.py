@@ -29,16 +29,16 @@ def print_header(text):
     print(f"{Colors.BOLD}{Colors.BLUE}{'='*70}{Colors.END}\n")
 
 def print_success(text):
-    print(f"{Colors.GREEN}✅ {text}{Colors.END}")
+    print(f"{Colors.GREEN} {text}{Colors.END}")
 
 def print_warning(text):
-    print(f"{Colors.YELLOW}⚠️  {text}{Colors.END}")
+    print(f"{Colors.YELLOW}  {text}{Colors.END}")
 
 def print_error(text):
-    print(f"{Colors.RED}❌ {text}{Colors.END}")
+    print(f"{Colors.RED} {text}{Colors.END}")
 
 def print_info(text):
-    print(f"{Colors.BLUE}ℹ️  {text}{Colors.END}")
+    print(f"{Colors.BLUE}  {text}{Colors.END}")
 
 def check_file_exists(filepath, description):
     """检查文件是否存在"""

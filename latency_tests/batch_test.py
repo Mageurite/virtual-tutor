@@ -29,10 +29,10 @@ def batch_test(test_messages=None, output_dir="output"):
         ]
     
     print("\n" + "="*70)
-    print("  🚀 批量延迟测试")
+    print("   批量延迟测试")
     print("="*70)
-    print(f"\n📝 将测试 {len(test_messages)} 个消息")
-    print(f"📂 输出目录: {output_dir}\n")
+    print(f"\n 将测试 {len(test_messages)} 个消息")
+    print(f" 输出目录: {output_dir}\n")
     
     # 创建测试器
     tester = E2ELatencyTester(backend_url="http://localhost:8203", output_dir=output_dir)
@@ -60,11 +60,11 @@ def batch_test(test_messages=None, output_dir="output"):
                 'total_chars': result['total_chars']
             })
             
-            print(f"\n  ✅ 测试完成")
+            print(f"\n   测试完成")
             print(f"     First Token: {result['first_token_latency']*1000:.2f} ms")
             print(f"     总时间: {result['total_latency']*1000:.2f} ms")
         else:
-            print(f"\n  ❌ 测试失败: {result.get('error')}")
+            print(f"\n   测试失败: {result.get('error')}")
             all_results.append({
                 'message': message,
                 'message_length': len(message),
@@ -73,7 +73,7 @@ def batch_test(test_messages=None, output_dir="output"):
         
         # 避免请求过快
         if i < len(test_messages):
-            print(f"\n  ⏳ 等待 2 秒...\n")
+            print(f"\n   等待 2 秒...\n")
             time.sleep(2)
     
     # 生成对比报告
@@ -85,7 +85,7 @@ def batch_test(test_messages=None, output_dir="output"):
 def generate_comparison_report(results, output_dir):
     """生成对比报告"""
     print("\n" + "="*70)
-    print("  📊 批量测试对比报告")
+    print("   批量测试对比报告")
     print("="*70)
     
     # 过滤成功的结果
@@ -93,7 +93,7 @@ def generate_comparison_report(results, output_dir):
     failed_results = [r for r in results if 'error' in r]
     
     if not successful_results:
-        print("\n  ❌ 所有测试都失败了")
+        print("\n   所有测试都失败了")
         return
     
     # 计算统计数据
@@ -115,21 +115,21 @@ def generate_comparison_report(results, output_dir):
     print(f"  成功: {len(successful_results)}")
     print(f"  失败: {len(failed_results)}")
     
-    print(f"\n  📈 First Token延迟 (TTFT):")
+    print(f"\n   First Token延迟 (TTFT):")
     print(f"     平均: {avg_ttft*1000:.2f} ms")
     print(f"     最小: {min_ttft*1000:.2f} ms")
     print(f"     最大: {max_ttft*1000:.2f} ms")
     
-    print(f"\n  ⏱️  总响应时间:")
+    print(f"\n    总响应时间:")
     print(f"     平均: {avg_total*1000:.2f} ms")
     print(f"     最小: {min_total*1000:.2f} ms")
     print(f"     最大: {max_total*1000:.2f} ms")
     
-    print(f"\n  🚀 生成速度:")
+    print(f"\n   生成速度:")
     print(f"     平均: {avg_speed:.2f} 字符/秒")
     
     # 详细结果表格
-    print(f"\n  📋 详细结果:")
+    print(f"\n   详细结果:")
     print(f"  {'序号':<4} {'消息长度':<10} {'TTFT(ms)':<12} {'总时间(ms)':<14} {'速度(字/秒)':<12}")
     print(f"  {'-'*4} {'-'*10} {'-'*12} {'-'*14} {'-'*12}")
     
@@ -142,7 +142,7 @@ def generate_comparison_report(results, output_dir):
         print(f"  {i:<4} {msg_len:<10} {ttft_ms:<12.2f} {total_ms:<14.2f} {speed:<12.2f}")
     
     if failed_results:
-        print(f"\n  ❌ 失败的测试:")
+        print(f"\n   失败的测试:")
         for i, r in enumerate(failed_results, 1):
             print(f"     {i}. {r['message'][:50]}... - {r['error']}")
     
@@ -219,7 +219,7 @@ def generate_comparison_report(results, output_dir):
                 f.write(f"{i}. {r['message']}\n")
                 f.write(f"   错误: {r['error']}\n\n")
     
-    print(f"\n  💾 报告已保存:")
+    print(f"\n   报告已保存:")
     print(f"     - JSON: {json_file}")
     print(f"     - TXT:  {txt_file}")
     print("\n" + "="*70 + "\n")
@@ -227,7 +227,7 @@ def generate_comparison_report(results, output_dir):
 
 def main():
     """主函数"""
-    print("\n🚀 批量延迟测试工具\n")
+    print("\n 批量延迟测试工具\n")
     
     # 默认测试消息（不同长度）
     default_messages = [
@@ -270,10 +270,10 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试被用户中断")
+        print("\n\n  测试被用户中断")
         sys.exit(1)
     except Exception as e:
-        print(f"\n\n❌ 测试失败: {e}")
+        print(f"\n\n 测试失败: {e}")
         import traceback
         traceback.print_exc()
         sys.exit(1)

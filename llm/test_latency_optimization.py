@@ -15,7 +15,7 @@ import json
 def test_endpoint(url, question, label):
     """测试单个端点"""
     print(f"\n{'='*70}")
-    print(f"🧪 Testing: {label}")
+    print(f" Testing: {label}")
     print(f"{'='*70}")
     print(f"Question: {question}")
     print(f"Endpoint: {url}")
@@ -51,7 +51,7 @@ def test_endpoint(url, question, label):
                 if first_chunk_time is None and chunk_data.get("status") == "streaming":
                     first_chunk_time = time.time()
                     ttft = first_chunk_time - start_time
-                    print(f"⚡ Time to First Token: {ttft:.3f}s")
+                    print(f" Time to First Token: {ttft:.3f}s")
                 
                 # 累积内容
                 if chunk_data.get("status") == "streaming":
@@ -66,7 +66,7 @@ def test_endpoint(url, question, label):
                 # 完成
                 if chunk_data.get("status") == "finished":
                     total_time = time.time() - start_time
-                    print(f"\n✅ Completed!")
+                    print(f"\n Completed!")
                     print(f"   Total time: {total_time:.3f}s")
                     print(f"   Chunks received: {chunks_received}")
                     print(f"   Response length: {len(total_content)} chars")
@@ -90,7 +90,7 @@ def test_endpoint(url, question, label):
         }
         
     except Exception as e:
-        print(f"\n❌ Error: {e}")
+        print(f"\n Error: {e}")
         return {
             "success": False,
             "error": str(e)
@@ -100,7 +100,7 @@ def test_endpoint(url, question, label):
 def run_comparison(question):
     """运行对比测试"""
     print("\n" + "="*70)
-    print("🚀 Latency Optimization Comparison Test")
+    print(" Latency Optimization Comparison Test")
     print("="*70)
     
     # 测试原版（如果在运行）
@@ -112,19 +112,19 @@ def run_comparison(question):
     
     # 显示结果
     print("\n" + "="*70)
-    print("📊 Final Results")
+    print(" Final Results")
     print("="*70)
     
     if optimized_result.get("success"):
-        print(f"\n✅ Optimized Version:")
+        print(f"\n Optimized Version:")
         print(f"   Time to First Token: {optimized_result['ttft']:.3f}s")
         print(f"   Total Time: {optimized_result['total_time']:.3f}s")
         print(f"   Chunks Received: {optimized_result['chunks']}")
     else:
-        print(f"\n❌ Optimized test failed: {optimized_result.get('error')}")
+        print(f"\n Optimized test failed: {optimized_result.get('error')}")
     
     print("\n" + "="*70)
-    print("\n💡 Tips:")
+    print("\n Tips:")
     print("   - To test original version, run: python api_interface.py")
     print("   - To test optimized version, run: python api_interface_optimized.py")
     print("   - Expected improvement: 50-70% reduction in TTFT")
@@ -146,7 +146,7 @@ if __name__ == "__main__":
     else:
         question = default_questions[0]
     
-    print("\n🔍 Testing with question:", question)
+    print("\n Testing with question:", question)
     print("   (You can provide custom question as argument)")
     
     run_comparison(question)

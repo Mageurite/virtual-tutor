@@ -1,0 +1,30 @@
+{
+  "timestamp": "2025-10-22T14:03:56.031197",
+  "question": "Explain machine learning in simple terms.",
+  "tests": {
+    "echo_mode": {
+      "success": true,
+      "basic_latency": 0.004598855972290039,
+      "text": "Hello, this is a test.",
+      "response": {
+        "code": -1,
+        "msg": "1"
+      },
+      "note": "Video generation happens asynchronously via WebRTC"
+    },
+    "full_pipeline": {
+      "success": true,
+      "llm_first_token": 0.9290769100189209,
+      "llm_total_time": 4.04745078086853,
+      "lipsync_latency": 0.0018892288208007812,
+      "total_backend_latency": 4.04949426651001,
+      "response_text": "Machine Learning (ML) is a subset of Artificial Intelligence (AI) that involves training algorithms to learn patterns from data, enabling them to make predictions or decisions without being explicitly programmed. In simpler terms, it's like teaching a computer to recognize patterns by feeding it lots of examples, so it can then apply what it has learned to new situations.",
+      "response_length": 374,
+      "note": "Actual video playback latency includes async TTS and WebRTC transmission",
+      "estimated_tts_latency": 2.493333333333333,
+      "estimated_webrtc_latency": 0.1,
+      "estimated_buffer_latency": 0.05,
+      "estimated_total_latency": 3.572410243352254
+    }
+  }
+}

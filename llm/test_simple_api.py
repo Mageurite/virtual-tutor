@@ -35,7 +35,7 @@ def test_streaming_api():
         )
         
         if response.status_code == 200:
-            print("✅ request successful, start receiving streaming data...")
+            print(" request successful, start receiving streaming data...")
             
             # process streaming response
             for line in response.iter_lines():
@@ -44,31 +44,31 @@ def test_streaming_api():
                     if line_str.startswith('data: '):
                         try:
                             data = json.loads(line_str[6:])
-                            print(f"📦 [{datetime.now().isoformat()}] received data: {json.dumps(data, ensure_ascii=False, indent=2)}")
+                            print(f" [{datetime.now().isoformat()}] received data: {json.dumps(data, ensure_ascii=False, indent=2)}")
                             final_response += json.dumps(data, ensure_ascii=False, indent=2)
                             # check if finished
                             if data.get('status') == 'finished':
-                                print("✅ streaming transmission finished")
+                                print(" streaming transmission finished")
                                 print(f"final response: {final_response}")
                                 break
                             
                             # check if there is an error
                             if data.get('status') == 'error':
-                                print(f"❌ error: {data.get('error')}")
+                                print(f" error: {data.get('error')}")
                                 break
                                 
                         except json.JSONDecodeError as e:
-                            print(f"⚠️ JSON parse error: {e}")
+                            print(f" JSON parse error: {e}")
                             print(f"original data: {line_str}")
             
         else:
-            print(f"❌ request failed, status code: {response.status_code}")
+            print(f" request failed, status code: {response.status_code}")
             print(f"response content: {response.text}")
             
     except requests.exceptions.ConnectionError:
-        print("❌ connection failed - please ensure the API server is running (python api_interface.py)")
+        print(" connection failed - please ensure the API server is running (python api_interface.py)")
     except Exception as e:
-        print(f"❌ error during test: {e}")
+        print(f" error during test: {e}")
 
 def test_health_check():
     """test health check interface"""
@@ -78,17 +78,17 @@ def test_health_check():
         response = requests.get("http://localhost:5000/health")
         if response.status_code == 200:
             data = response.json()
-            print(f"✅ health check passed: {data}")
+            print(f" health check passed: {data}")
         else:
-            print(f"❌ health check failed, status code: {response.status_code}")
+            print(f" health check failed, status code: {response.status_code}")
     except requests.exceptions.ConnectionError:
-        print("❌ connection failed - please ensure the API server is running")
+        print(" connection failed - please ensure the API server is running")
     except Exception as e:
-        print(f"❌ health check error: {e}")
+        print(f" health check error: {e}")
 
 def main():
     """main test function"""
-    print("🚀 start simplified API interface test")
+    print(" start simplified API interface test")
     print("=" * 50)
     
     # test health check
@@ -98,8 +98,8 @@ def main():
     test_streaming_api()
     
     print("\n" + "=" * 50)
-    print("✅ test completed")
-    print("\n💡 tips:")
+    print(" test completed")
+    print("\n tips:")
     print("1. ensure the API server is running: python api_interface.py")
     print("2. visit http://localhost:5000 to view the frontend interface")
     print("3. use browser developer tools to view the streaming effect")

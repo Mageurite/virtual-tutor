@@ -28,11 +28,11 @@ class E2ELatencyTester:
         """打印指标"""
         spaces = " " * indent
         if unit == "ms":
-            print(f"{spaces}✅ {name}: {value*1000:.2f} {unit}")
+            print(f"{spaces} {name}: {value*1000:.2f} {unit}")
         elif unit == "s":
-            print(f"{spaces}✅ {name}: {value:.4f} {unit}")
+            print(f"{spaces} {name}: {value:.4f} {unit}")
         else:
-            print(f"{spaces}✅ {name}: {value} {unit}")
+            print(f"{spaces} {name}: {value} {unit}")
     
     def test_backend_chat_api(self, message, session_id=None, auth_token=None):
         """
@@ -52,12 +52,12 @@ class E2ELatencyTester:
         try:
             # 如果没有提供token，尝试获取
             if not auth_token:
-                print("  ⚠️  未提供认证令牌，测试可能失败")
-                print("  💡 提示：请先登录获取JWT令牌")
+                print("    未提供认证令牌，测试可能失败")
+                print("   提示：请先登录获取JWT令牌")
                 
-            print(f"  📝 测试消息: '{message}'")
-            print(f"  🔗 Backend URL: {self.backend_url}")
-            print(f"  📋 Session ID: {session_id or '自动创建'}")
+            print(f"   测试消息: '{message}'")
+            print(f"   Backend URL: {self.backend_url}")
+            print(f"   Session ID: {session_id or '自动创建'}")
             
             # 记录开始时间
             start_time = time.time()
@@ -94,12 +94,12 @@ class E2ELatencyTester:
                 processing_latency = response_received_time - request_sent_time
                 
                 # 打印结果
-                print(f"\n  📊 延迟指标:")
+                print(f"\n   延迟指标:")
                 self.print_metric("总延迟（端到端）", total_latency)
                 self.print_metric("网络延迟（请求发送）", network_latency)
                 self.print_metric("处理延迟（后端+LLM）", processing_latency)
                 
-                print(f"\n  💬 响应预览:")
+                print(f"\n   响应预览:")
                 text_output = result.get('text_output', '')
                 preview_length = min(200, len(text_output))
                 print(f"  {text_output[:preview_length]}{'...' if len(text_output) > preview_length else ''}")
@@ -115,7 +115,7 @@ class E2ELatencyTester:
                     'full_result': result
                 }
             else:
-                print(f"\n  ❌ API返回错误: {response.status_code}")
+                print(f"\n   API返回错误: {response.status_code}")
                 print(f"  错误信息: {response.text}")
                 return {
                     'success': False,
@@ -124,7 +124,7 @@ class E2ELatencyTester:
                 }
                 
         except Exception as e:
-            print(f"\n  ❌ 测试失败: {e}")
+            print(f"\n   测试失败: {e}")
             import traceback
             traceback.print_exc()
             return {'success': False, 'error': str(e)}
@@ -146,8 +146,8 @@ class E2ELatencyTester:
         
         try:
             llm_url = "http://localhost:8610/chat/stream"
-            print(f"  📝 测试消息: '{message}'")
-            print(f"  🔗 LLM URL: {llm_url}")
+            print(f"   测试消息: '{message}'")
+            print(f"   LLM URL: {llm_url}")
             
             # 记录开始时间
             start_time = time.time()
@@ -169,7 +169,7 @@ class E2ELatencyTester:
             if response.status_code != 200:
                 raise Exception(f"LLM服务返回错误: {response.status_code}")
             
-            print(f"  ⏳ 等待流式响应...\n")
+            print(f"   等待流式响应...\n")
             
             # 读取流式响应
             first_chunk_time = None
@@ -196,10 +196,10 @@ class E2ELatencyTester:
                         first_token_latency = first_chunk_time - start_time
                         ttft = first_chunk_time - request_sent_time  # Time To First Token
                         
-                        print(f"  ⚡ First Token延迟:")
+                        print(f"   First Token延迟:")
                         self.print_metric("总延迟（TTFT）", first_token_latency)
                         self.print_metric("网络+LLM处理", ttft)
-                        print(f"  📊 首个chunk: '{chunk_text[:50]}{'...' if len(chunk_text) > 50 else ''}'")
+                        print(f"   首个chunk: '{chunk_text[:50]}{'...' if len(chunk_text) > 50 else ''}'")
                         print()
                     
                     # 检查是否完成
@@ -214,7 +214,7 @@ class E2ELatencyTester:
             total_latency = last_chunk_time - start_time if last_chunk_time else time.time() - start_time
             generation_time = last_chunk_time - first_chunk_time if last_chunk_time else 0
             
-            print(f"  📊 完整响应统计:")
+            print(f"   完整响应统计:")
             print(f"  - 总chunk数: {chunk_count}")
             print(f"  - 总字符数: {total_chars}")
             self.print_metric("总响应时间", total_latency)
@@ -222,7 +222,7 @@ class E2ELatencyTester:
                 self.print_metric("生成阶段", generation_time)
                 print(f"  - 生成速度: {total_chars/generation_time:.2f} 字符/秒")
             
-            print(f"\n  💬 完整响应预览:")
+            print(f"\n   完整响应预览:")
             full_response = "".join(chunks)
             preview_length = min(200, len(full_response))
             print(f"  {full_response[:preview_length]}{'...' if len(full_response) > preview_length else ''}")
@@ -241,7 +241,7 @@ class E2ELatencyTester:
             }
             
         except Exception as e:
-            print(f"  ❌ 测试失败: {e}")
+            print(f"   测试失败: {e}")
             import traceback
             traceback.print_exc()
             return {'success': False, 'error': str(e)}
@@ -257,7 +257,7 @@ class E2ELatencyTester:
         Returns:
             dict: 综合测试结果
         """
-        self.print_header("🚀 端到端综合延迟测试", char="=", length=70)
+        self.print_header(" 端到端综合延迟测试", char="=", length=70)
         
         results = {
             'timestamp': datetime.now().isoformat(),
@@ -277,8 +277,8 @@ class E2ELatencyTester:
             results['tests']['backend_chat'] = backend_result
         else:
             print("\n")
-            self.print_header("⚠️  跳过Backend Chat API测试（无认证令牌）", char="-", length=70)
-            print("  💡 如需测试完整端到端流程，请提供JWT令牌")
+            self.print_header("  跳过Backend Chat API测试（无认证令牌）", char="-", length=70)
+            print("   如需测试完整端到端流程，请提供JWT令牌")
         
         # 保存结果
         self.save_results(results)
@@ -310,16 +310,16 @@ class E2ELatencyTester:
                 f.write("LLM流式响应延迟测试\n")
                 f.write("-"*70 + "\n")
                 if llm.get('success'):
-                    f.write(f"✅ First Token延迟: {llm['first_token_latency']*1000:.2f} ms\n")
-                    f.write(f"✅ TTFT (Time To First Token): {llm['ttft']*1000:.2f} ms\n")
-                    f.write(f"✅ 总响应时间: {llm['total_latency']*1000:.2f} ms\n")
-                    f.write(f"✅ 生成时间: {llm['generation_time']*1000:.2f} ms\n")
-                    f.write(f"✅ 生成速度: {llm['generation_speed']:.2f} 字符/秒\n")
+                    f.write(f" First Token延迟: {llm['first_token_latency']*1000:.2f} ms\n")
+                    f.write(f" TTFT (Time To First Token): {llm['ttft']*1000:.2f} ms\n")
+                    f.write(f" 总响应时间: {llm['total_latency']*1000:.2f} ms\n")
+                    f.write(f" 生成时间: {llm['generation_time']*1000:.2f} ms\n")
+                    f.write(f" 生成速度: {llm['generation_speed']:.2f} 字符/秒\n")
                     f.write(f"   总字符数: {llm['total_chars']}\n")
                     f.write(f"   Chunk数量: {llm['chunk_count']}\n\n")
                     f.write(f"响应内容:\n{llm['full_response'][:500]}...\n\n")
                 else:
-                    f.write(f"❌ 测试失败: {llm.get('error')}\n\n")
+                    f.write(f" 测试失败: {llm.get('error')}\n\n")
             
             # Backend测试结果
             if 'backend_chat' in results['tests']:
@@ -328,25 +328,25 @@ class E2ELatencyTester:
                 f.write("Backend Chat API延迟测试\n")
                 f.write("-"*70 + "\n")
                 if backend.get('success'):
-                    f.write(f"✅ 总延迟（端到端）: {backend['total_latency']*1000:.2f} ms\n")
-                    f.write(f"✅ 网络延迟: {backend['network_latency']*1000:.2f} ms\n")
-                    f.write(f"✅ 处理延迟: {backend['processing_latency']*1000:.2f} ms\n")
+                    f.write(f" 总延迟（端到端）: {backend['total_latency']*1000:.2f} ms\n")
+                    f.write(f" 网络延迟: {backend['network_latency']*1000:.2f} ms\n")
+                    f.write(f" 处理延迟: {backend['processing_latency']*1000:.2f} ms\n")
                     f.write(f"   响应长度: {backend['response_length']} 字符\n\n")
                     f.write(f"响应内容:\n{backend['response'][:500]}...\n\n")
                 else:
-                    f.write(f"❌ 测试失败: {backend.get('error')}\n\n")
+                    f.write(f" 测试失败: {backend.get('error')}\n\n")
             
             f.write("="*70 + "\n")
         
-        self.print_header("📊 测试完成")
-        print(f"\n  💾 结果已保存:")
+        self.print_header(" 测试完成")
+        print(f"\n   结果已保存:")
         print(f"     - JSON: {json_filename}")
         print(f"     - TXT:  {txt_filename}")
         
         # 打印关键指标摘要
         if 'llm_streaming' in results['tests'] and results['tests']['llm_streaming'].get('success'):
             llm = results['tests']['llm_streaming']
-            print(f"\n  ⚡ 关键指标:")
+            print(f"\n   关键指标:")
             print(f"     - First Token延迟: {llm['first_token_latency']*1000:.2f} ms")
             print(f"     - 总响应时间: {llm['total_latency']*1000:.2f} ms")
             print(f"     - 生成速度: {llm['generation_speed']:.2f} 字符/秒")
@@ -356,7 +356,7 @@ class E2ELatencyTester:
 
 def main():
     """主测试函数"""
-    print("\n🚀 端到端延迟测试工具\n")
+    print("\n 端到端延迟测试工具\n")
     
     # 创建测试器
     tester = E2ELatencyTester(
@@ -414,9 +414,9 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试被用户中断")
+        print("\n\n  测试被用户中断")
     except Exception as e:
-        print(f"\n\n❌ 测试过程中发生错误: {e}")
+        print(f"\n\n 测试过程中发生错误: {e}")
         import traceback
         traceback.print_exc()
 

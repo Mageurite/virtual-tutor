@@ -27,7 +27,7 @@ class AvatarSessionManager:
                 from services.redis_client import redis_client
                 self._redis = redis_client
             except Exception as e:
-                logger.warning(f"⚠️ Redis not available: {e}")
+                logger.warning(f" Redis not available: {e}")
         return self._redis
     
     def _save_to_redis(self):
@@ -38,9 +38,9 @@ class AvatarSessionManager:
                 # 将映射表序列化为JSON并保存到Redis
                 data = json.dumps(self.user_avatar_map)
                 redis.set(self.REDIS_KEY, data)
-                logger.debug(f"💾 Saved avatar mappings to Redis")
+                logger.debug(f" Saved avatar mappings to Redis")
             except Exception as e:
-                logger.warning(f"⚠️ Failed to save to Redis: {e}")
+                logger.warning(f" Failed to save to Redis: {e}")
     
     def _load_from_redis(self):
         """从Redis恢复映射表"""
@@ -55,10 +55,10 @@ class AvatarSessionManager:
                     for user_id, info in self.user_avatar_map.items():
                         user_id_int = int(user_id)  # JSON key是字符串，需要转换
                         self.port_user_map[info['port']] = user_id_int
-                    logger.info(f"📥 Restored {len(self.user_avatar_map)} avatar mappings from Redis")
+                    logger.info(f" Restored {len(self.user_avatar_map)} avatar mappings from Redis")
                     return True
             except Exception as e:
-                logger.warning(f"⚠️ Failed to load from Redis: {e}")
+                logger.warning(f" Failed to load from Redis: {e}")
         return False
     
     def set_user_avatar(self, user_id: int, avatar_id: str, port: int, instance_id: str = None):
@@ -80,7 +80,7 @@ class AvatarSessionManager:
                 "timestamp": time.time()
             }
             self.port_user_map[port] = user_id
-            print(f"✅ User {user_id} → Avatar {avatar_id} (instance: {instance_id}) on port {port}")
+            print(f" User {user_id} → Avatar {avatar_id} (instance: {instance_id}) on port {port}")
             
             # 保存到Redis
             self._save_to_redis()
@@ -112,7 +112,7 @@ class AvatarSessionManager:
                 if port and port in self.port_user_map:
                     del self.port_user_map[port]
                 del self.user_avatar_map[user_id_str]
-                print(f"🗑️  Removed session for user {user_id}")
+                print(f"  Removed session for user {user_id}")
                 
                 # 保存到Redis
                 self._save_to_redis()
@@ -122,16 +122,16 @@ class AvatarSessionManager:
         with self._lock:
             self.user_avatar_map.clear()
             self.port_user_map.clear()
-            print("🗑️  Cleared all avatar sessions")
+            print("  Cleared all avatar sessions")
             
             # 清除Redis中的数据
             redis = self._get_redis()
             if redis:
                 try:
                     redis.delete(self.REDIS_KEY)
-                    logger.debug("🗑️  Cleared avatar mappings from Redis")
+                    logger.debug("  Cleared avatar mappings from Redis")
                 except Exception as e:
-                    logger.warning(f"⚠️ Failed to clear Redis: {e}")
+                    logger.warning(f" Failed to clear Redis: {e}")
     
     def get_all_mappings(self):
         """获取所有用户-Avatar映射"""
@@ -162,21 +162,21 @@ class AvatarSessionManager:
                                     user_id = int(parts[1])
                                     self.set_user_avatar(user_id, avatar_name, port, avatar_id)
                                     synced_count += 1
-                                    logger.info(f"🔄 Synced: User {user_id} → {avatar_name} (port {port})")
+                                    logger.info(f" Synced: User {user_id} → {avatar_name} (port {port})")
                                 except ValueError:
-                                    logger.warning(f"⚠️ Invalid user_id in avatar_id: {avatar_id}")
+                                    logger.warning(f" Invalid user_id in avatar_id: {avatar_id}")
                     
                     if synced_count > 0:
-                        logger.info(f"✅ Synced {synced_count} avatar mappings from Avatar Manager")
+                        logger.info(f" Synced {synced_count} avatar mappings from Avatar Manager")
                     else:
-                        logger.info("ℹ️ No avatar instances to sync from Avatar Manager")
+                        logger.info(" No avatar instances to sync from Avatar Manager")
                     return synced_count
                 else:
-                    logger.warning(f"⚠️ Failed to sync: {data.get('message', 'Unknown error')}")
+                    logger.warning(f" Failed to sync: {data.get('message', 'Unknown error')}")
                     return 0
                     
         except Exception as e:
-            logger.error(f"❌ Error syncing from Avatar Manager: {e}")
+            logger.error(f" Error syncing from Avatar Manager: {e}")
             return 0
 
 

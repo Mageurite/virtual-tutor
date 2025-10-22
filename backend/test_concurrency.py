@@ -36,7 +36,7 @@ def test_endpoint(url, timeout=30):
 def run_concurrent_test(url, num_requests=100, max_workers=10):
     """运行并发测试"""
     print(f"\n{'='*60}")
-    print(f"🔍 并发测试")
+    print(f" 并发测试")
     print(f"{'='*60}")
     print(f"测试URL: {url}")
     print(f"总请求数: {num_requests}")
@@ -60,13 +60,13 @@ def run_concurrent_test(url, num_requests=100, max_workers=10):
     
     # 打印结果
     print(f"\n{'='*60}")
-    print(f"📊 测试结果")
+    print(f" 测试结果")
     print(f"{'='*60}")
-    print(f"✅ 成功请求: {len(success_results)}/{num_requests} ({len(success_results)/num_requests*100:.1f}%)")
-    print(f"❌ 失败请求: {len(failed_results)}")
+    print(f" 成功请求: {len(success_results)}/{num_requests} ({len(success_results)/num_requests*100:.1f}%)")
+    print(f" 失败请求: {len(failed_results)}")
     
     if durations:
-        print(f"\n⏱️  响应时间统计:")
+        print(f"\n  响应时间统计:")
         print(f"   平均: {statistics.mean(durations):.3f}s")
         print(f"   最小: {min(durations):.3f}s")
         print(f"   最大: {max(durations):.3f}s")
@@ -74,13 +74,13 @@ def run_concurrent_test(url, num_requests=100, max_workers=10):
         if len(durations) > 1:
             print(f"   标准差: {statistics.stdev(durations):.3f}s")
     
-    print(f"\n🚀 性能指标:")
+    print(f"\n 性能指标:")
     print(f"   总耗时: {total_time:.3f}s")
     print(f"   QPS (每秒请求数): {num_requests/total_time:.1f}")
     print(f"   吞吐量: {len(success_results)/total_time:.1f} req/s")
     
     if failed_results:
-        print(f"\n⚠️  失败原因:")
+        print(f"\n  失败原因:")
         error_counts = {}
         for r in failed_results:
             error = r['error'] or f"HTTP {r['status_code']}"
@@ -102,7 +102,7 @@ def run_concurrent_test(url, num_requests=100, max_workers=10):
 def compare_deployments():
     """对比不同部署方式的性能"""
     print("=" * 60)
-    print("🎯 Backend并发性能测试")
+    print(" Backend并发性能测试")
     print("=" * 60)
     print("\n此脚本用于测试不同部署方式下的并发能力")
     print("\n测试前请确保Backend服务已启动！")
@@ -117,9 +117,9 @@ def compare_deployments():
     print(f"\n检查服务可用性...")
     try:
         response = requests.get(f"{base_url}/api/health", timeout=5)
-        print(f"✅ 服务正常 (HTTP {response.status_code})")
+        print(f" 服务正常 (HTTP {response.status_code})")
     except Exception as e:
-        print(f"❌ 服务不可用: {e}")
+        print(f" 服务不可用: {e}")
         print(f"\n请先启动Backend服务！")
         sys.exit(1)
     
@@ -159,19 +159,19 @@ def compare_deployments():
     )
     
     # 性能评价
-    print("📈 性能评价:")
+    print(" 性能评价:")
     qps = result['qps']
     if qps < 10:
-        rating = "❌ 差 (可能使用Flask开发服务器)"
+        rating = " 差 (可能使用Flask开发服务器)"
         suggestion = "建议使用Gunicorn生产部署"
     elif qps < 30:
-        rating = "⚠️  一般 (可能使用sync workers)"
+        rating = "  一般 (可能使用sync workers)"
         suggestion = "建议使用gevent workers提高并发"
     elif qps < 80:
-        rating = "✅ 良好 (基本满足生产需求)"
+        rating = " 良好 (基本满足生产需求)"
         suggestion = "可以考虑增加worker数量进一步优化"
     else:
-        rating = "🎉 优秀 (高性能配置)"
+        rating = " 优秀 (高性能配置)"
         suggestion = "性能表现出色！"
     
     print(f"   评级: {rating}")
@@ -180,16 +180,16 @@ def compare_deployments():
 
 def quick_test():
     """快速测试（10个请求，2个并发）"""
-    print("🚀 快速测试模式\n")
+    print(" 快速测试模式\n")
     
     base_url = "http://localhost:8203"
     
     # 检查服务
     try:
         response = requests.get(f"{base_url}/api/health", timeout=5)
-        print(f"✅ Backend服务正常\n")
+        print(f" Backend服务正常\n")
     except Exception as e:
-        print(f"❌ Backend服务不可用: {e}")
+        print(f" Backend服务不可用: {e}")
         print(f"请先启动Backend服务！")
         sys.exit(1)
     

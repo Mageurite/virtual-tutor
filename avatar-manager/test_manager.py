@@ -19,13 +19,13 @@ def test_health():
         response = requests.get(f"{BASE_URL}/health", timeout=5)
         if response.status_code == 200:
             data = response.json()
-            print(f"✅ API健康: {data['service']} v{data['version']}")
+            print(f" API健康: {data['service']} v{data['version']}")
             return True
         else:
-            print(f"❌ API响应异常: {response.status_code}")
+            print(f" API响应异常: {response.status_code}")
             return False
     except Exception as e:
-        print(f"❌ API不可达: {e}")
+        print(f" API不可达: {e}")
         print("\n请先启动Avatar Manager API:")
         print("  cd avatar-manager && python api.py")
         return False
@@ -46,7 +46,7 @@ def test_start_avatar(avatar_id: str):
             data = response.json()
             if data['status'] == 'success':
                 info = data['data']
-                print(f"✅ 启动成功:")
+                print(f" 启动成功:")
                 print(f"   PID: {info['pid']}")
                 print(f"   端口: {info['port']}")
                 print(f"   GPU: {info['gpu']}")
@@ -54,11 +54,11 @@ def test_start_avatar(avatar_id: str):
                 return info
         else:
             error = response.json()
-            print(f"❌ 启动失败: {error.get('message')}")
+            print(f" 启动失败: {error.get('message')}")
             return None
             
     except Exception as e:
-        print(f"❌ 请求失败: {e}")
+        print(f" 请求失败: {e}")
         return None
 
 
@@ -85,11 +85,11 @@ def test_list_avatars():
             
             return avatars
         else:
-            print(f"❌ 请求失败: {response.status_code}")
+            print(f" 请求失败: {response.status_code}")
             return []
             
     except Exception as e:
-        print(f"❌ 请求失败: {e}")
+        print(f" 请求失败: {e}")
         return []
 
 
@@ -124,11 +124,11 @@ def test_get_status():
             
             return data
         else:
-            print(f"❌ 请求失败: {response.status_code}")
+            print(f" 请求失败: {response.status_code}")
             return None
             
     except Exception as e:
-        print(f"❌ 请求失败: {e}")
+        print(f" 请求失败: {e}")
         return None
 
 
@@ -144,22 +144,22 @@ def test_stop_avatar(avatar_id: str):
         )
         
         if response.status_code == 200:
-            print(f"✅ 停止成功")
+            print(f" 停止成功")
             return True
         else:
             error = response.json()
-            print(f"❌ 停止失败: {error.get('message')}")
+            print(f" 停止失败: {error.get('message')}")
             return False
             
     except Exception as e:
-        print(f"❌ 请求失败: {e}")
+        print(f" 请求失败: {e}")
         return False
 
 
 def run_basic_test():
     """运行基础测试"""
     print("\n" + "="*70)
-    print("🧪 Avatar Manager 基础功能测试")
+    print(" Avatar Manager 基础功能测试")
     print("="*70)
     
     # 1. 健康检查
@@ -173,7 +173,7 @@ def run_basic_test():
     
     avatar1 = test_start_avatar("test_avatar_1")
     if not avatar1:
-        print("⚠️ 如果Avatar不存在，请先创建avatar或使用现有的avatar_id")
+        print(" 如果Avatar不存在，请先创建avatar或使用现有的avatar_id")
         print("   可用的avatar通常在 lip-sync/data/avatars/ 目录")
         return
     
@@ -197,14 +197,14 @@ def run_basic_test():
     test_list_avatars()
     
     print("\n" + "="*70)
-    print("✅ 基础测试完成")
+    print(" 基础测试完成")
     print("="*70)
 
 
 def run_concurrent_test():
     """运行并发测试"""
     print("\n" + "="*70)
-    print("🧪 Avatar Manager 并发测试")
+    print(" Avatar Manager 并发测试")
     print("="*70)
     
     if not test_health():
@@ -235,7 +235,7 @@ def run_concurrent_test():
         test_stop_avatar(avatar_id)
         time.sleep(1)
     
-    print("\n✅ 并发测试完成")
+    print("\n 并发测试完成")
 
 
 if __name__ == "__main__":

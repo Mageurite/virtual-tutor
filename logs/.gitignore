@@ -5,7 +5,7 @@
 !README.md
 !.gitignore
 backups/
-
+*.md
 
 
 

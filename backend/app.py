@@ -30,7 +30,7 @@ def create_app():
     CORS(app)          # Enable CORS for all routes
     db.init_app(app)   # Bind SQLAlchemy to app
 
-        # ✅ 自动创建数据库（instance/app.db）
+        #  自动创建数据库（instance/app.db）
     with app.app_context():
         db_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
         if db_uri.startswith("sqlite:///"):
@@ -43,7 +43,7 @@ def create_app():
 
             # 如果数据库文件不存在，则创建
             if not os.path.exists(db_file):
-                print(f"⚙️  Creating new database at {db_file} ...")
+                print(f"  Creating new database at {db_file} ...")
                 db.create_all()
 
     JWTManager(app)    # Setup JWT
@@ -58,16 +58,16 @@ def create_app():
     app.register_blueprint(avatar_bp, url_prefix="/api")
     app.register_blueprint(health_bp, url_prefix="/api")
 
-    # 🔄 同步Avatar Manager的实例映射（用于Backend重启后恢复）
+    #  同步Avatar Manager的实例映射（用于Backend重启后恢复）
     with app.app_context():
         try:
             from services.avatar_session_manager import get_avatar_session_manager
             session_manager = get_avatar_session_manager()
             synced = session_manager.sync_from_avatar_manager()
             if synced > 0:
-                logging.info(f"✅ Backend启动时同步了{synced}个Avatar映射")
+                logging.info(f" Backend启动时同步了{synced}个Avatar映射")
         except Exception as e:
-            logging.warning(f"⚠️ Failed to sync avatar mappings on startup: {e}")
+            logging.warning(f" Failed to sync avatar mappings on startup: {e}")
 
     @app.before_request
     def log_request_info():
@@ -75,7 +75,7 @@ def create_app():
         g.start_time = time.time()
         # 只记录非静态资源请求
         if not request.path.startswith('/static/'):
-            logging.info(f"📥 {request.method} {request.path} - IP: {request.remote_addr}")
+            logging.info(f" {request.method} {request.path} - IP: {request.remote_addr}")
 
     @app.after_request
     def attach_new_token(response):
@@ -86,7 +86,7 @@ def create_app():
         # 记录响应信息
         if hasattr(g, 'start_time') and not request.path.startswith('/static/'):
             elapsed = time.time() - g.start_time
-            logging.info(f"📤 {request.method} {request.path} - Status: {response.status_code} - Time: {elapsed:.3f}s")
+            logging.info(f" {request.method} {request.path} - Status: {response.status_code} - Time: {elapsed:.3f}s")
         
         return response
 
@@ -98,13 +98,13 @@ def create_app():
     @app.errorhandler(404)
     def handle_404(e):
         """Handle 404 errors with detailed logging."""
-        logging.warning(f"❌ 404 NOT FOUND: {request.method} {request.path} - IP: {request.remote_addr}")
+        logging.warning(f" 404 NOT FOUND: {request.method} {request.path} - IP: {request.remote_addr}")
         return jsonify({"msg": "Resource not found", "path": request.path}), 404
 
     @app.errorhandler(Exception)
     def handle_exception(e):
         """Global error handler: log traceback and return 500."""
-        logging.error(f"❌ Exception on {request.method} {request.path}: %s", traceback.format_exc())
+        logging.error(f" Exception on {request.method} {request.path}: %s", traceback.format_exc())
         return jsonify({"msg": "Internal Server Error"}), 500
 
     # Register cleanup handler for HTTP client

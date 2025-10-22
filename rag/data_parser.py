@@ -144,7 +144,7 @@ def normalize_bullets(text: str) -> str:
     text = re.sub(r"(?m)^\s*-{2,}\s*", "- ", text)
     return text
 
-BULLET_CHARS = r"§•∙·◦▪➤➔▶►❖✓✔✦★☆❑❒❍❗❖❘✧※"
+BULLET_CHARS = r"§•∙·◦▪▶►※"
 
 def basic_text_clean(text: str) -> str:
     text = re.sub(r"[\x00-\x1F\x7F]", " ", text)

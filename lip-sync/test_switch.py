@@ -38,25 +38,25 @@ def switch_avatar(avatar_id, server_url="http://0.0.0.0:8606"):
             print(f"\n响应内容: {result}")
             
             if result.get("status") == "success":
-                print(f"\n✓ 成功切换到 Avatar: {avatar_id}")
-                print(f"✓ {result.get('message')}")
+                print(f"\n 成功切换到 Avatar: {avatar_id}")
+                print(f" {result.get('message')}")
                 return True
             else:
-                print(f"\n✗ 切换失败: {result.get('message')}")
+                print(f"\n 切换失败: {result.get('message')}")
                 return False
         elif response.status_code == 400:
             error = response.json()
-            print(f"\n✗ 请求错误: {error.get('detail')}")
+            print(f"\n 请求错误: {error.get('detail')}")
             return False
         else:
-            print(f"\n✗ 请求失败: {response.text}")
+            print(f"\n 请求失败: {response.text}")
             return False
             
     except requests.Timeout:
-        print("\n✗ 请求超时，服务可能启动时间较长，请稍后检查")
+        print("\n 请求超时，服务可能启动时间较长，请稍后检查")
         return False
     except Exception as e:
-        print(f"\n✗ 发生错误: {e}")
+        print(f"\n 发生错误: {e}")
         return False
 
 def list_avatars(server_url="http://0.0.0.0:8606"):

@@ -31,15 +31,15 @@ def start_avatar(avatar_id):
             data = response.json()
             if data['status'] == 'success':
                 info = data['data']
-                print(f"✅ {avatar_id:15s} | 端口: {info['port']} | GPU: {info['gpu']} | PID: {info['pid']}")
+                print(f" {avatar_id:15s} | 端口: {info['port']} | GPU: {info['gpu']} | PID: {info['pid']}")
                 return True
         else:
             error = response.json()
-            print(f"❌ {avatar_id:15s} | 失败: {error.get('message', 'Unknown error')}")
+            print(f" {avatar_id:15s} | 失败: {error.get('message', 'Unknown error')}")
             return False
             
     except Exception as e:
-        print(f"❌ {avatar_id:15s} | 异常: {e}")
+        print(f" {avatar_id:15s} | 异常: {e}")
         return False
 
 
@@ -57,7 +57,7 @@ def get_status():
 
 def main():
     """主函数"""
-    print_header("🚀 Avatar Manager 并发演示")
+    print_header(" Avatar Manager 并发演示")
     
     print("\n这个演示将：")
     print("  1. 启动多个Avatar实例")
@@ -70,12 +70,12 @@ def main():
     try:
         response = requests.get(f"{BASE_URL}/health", timeout=5)
         if response.status_code == 200:
-            print("✅ Avatar Manager API 运行正常")
+            print(" Avatar Manager API 运行正常")
         else:
-            print("❌ API响应异常")
+            print(" API响应异常")
             return
     except Exception as e:
-        print(f"❌ API不可达: {e}")
+        print(f" API不可达: {e}")
         print("\n请先启动Avatar Manager:")
         print("  cd avatar-manager && python3 api.py")
         return
@@ -91,7 +91,7 @@ def main():
             started.append(avatar_id)
         time.sleep(2)  # 给每个Avatar一些启动时间
     
-    print(f"\n✅ 成功启动 {len(started)}/4 个Avatar")
+    print(f"\n 成功启动 {len(started)}/4 个Avatar")
     
     # 查看状态
     print_header("Step 3: 查看系统状态")
@@ -145,15 +145,15 @@ def main():
         )
         
         if response.status_code == 200:
-            print("⚠️  意外：第6个Avatar启动成功（可能有Avatar启动失败）")
+            print("  意外：第6个Avatar启动成功（可能有Avatar启动失败）")
         else:
             error = response.json()
-            print(f"✅ 预期行为：{error.get('message', 'Unknown error')}")
+            print(f" 预期行为：{error.get('message', 'Unknown error')}")
     except Exception as e:
-        print(f"✅ 预期行为：达到最大限制")
+        print(f" 预期行为：达到最大限制")
     
     # 总结
-    print_header("✅ 演示完成")
+    print_header(" 演示完成")
     
     print("\n演示结果:")
     print(f"  • 成功启动 {len(started)} 个Avatar")

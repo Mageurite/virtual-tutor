@@ -34,11 +34,11 @@ class AvatarVideoLatencyTester:
         """打印指标"""
         spaces = " " * indent
         if unit == "ms":
-            print(f"{spaces}✅ {name}: {value*1000:.2f} {unit}")
+            print(f"{spaces} {name}: {value*1000:.2f} {unit}")
         elif unit == "s":
-            print(f"{spaces}✅ {name}: {value:.4f} {unit}")
+            print(f"{spaces} {name}: {value:.4f} {unit}")
         else:
-            print(f"{spaces}✅ {name}: {value} {unit}")
+            print(f"{spaces} {name}: {value} {unit}")
     
     def test_lipsync_echo_latency(self, text, session_id=1):
         """
@@ -55,9 +55,9 @@ class AvatarVideoLatencyTester:
         self.print_header("数字人Echo延迟测试（TTS + Lip-sync）")
         
         try:
-            print(f"  📝 测试文本: '{text}'")
-            print(f"  🔗 Lip-sync URL: {self.lipsync_url}")
-            print(f"  📋 Session ID: {session_id}")
+            print(f"   测试文本: '{text}'")
+            print(f"   Lip-sync URL: {self.lipsync_url}")
+            print(f"   Session ID: {session_id}")
             
             # 记录开始时间
             start_time = time.time()
@@ -84,10 +84,10 @@ class AvatarVideoLatencyTester:
                 # 计算基础延迟（请求发送+接收）
                 basic_latency = request_sent_time - start_time
                 
-                print(f"\n  📊 基础延迟指标:")
+                print(f"\n   基础延迟指标:")
                 self.print_metric("请求往返时间", basic_latency)
                 
-                print(f"\n  ℹ️  说明:")
+                print(f"\n    说明:")
                 print(f"     - 这是请求到lip-sync服务的往返时间")
                 print(f"     - 实际的视频生成和播放延迟需要通过WebRTC观察")
                 print(f"     - TTS和Lip-sync处理是异步的，会在后台进行")
@@ -100,7 +100,7 @@ class AvatarVideoLatencyTester:
                     'note': 'Video generation happens asynchronously via WebRTC'
                 }
             else:
-                print(f"\n  ❌ 请求失败: HTTP {response.status_code}")
+                print(f"\n   请求失败: HTTP {response.status_code}")
                 print(f"     {response.text}")
                 return {
                     'success': False,
@@ -109,7 +109,7 @@ class AvatarVideoLatencyTester:
                 }
                 
         except Exception as e:
-            print(f"\n  ❌ 测试失败: {e}")
+            print(f"\n   测试失败: {e}")
             import traceback
             traceback.print_exc()
             return {'success': False, 'error': str(e)}
@@ -130,8 +130,8 @@ class AvatarVideoLatencyTester:
         self.print_header("完整管道延迟测试（问题到视频）")
         
         try:
-            print(f"  📝 测试问题: '{question}'")
-            print(f"  🔄 测试流程: 问题 → LLM → TTS → Lip-sync → 视频")
+            print(f"   测试问题: '{question}'")
+            print(f"   测试流程: 问题 → LLM → TTS → Lip-sync → 视频")
             
             # 总计时开始
             pipeline_start = time.time()
@@ -175,7 +175,7 @@ class AvatarVideoLatencyTester:
                     if first_chunk_time is None and chunk_text:
                         first_chunk_time = current_time
                         llm_first_token = first_chunk_time - llm_start
-                        print(f"     ⚡ LLM First Token: {llm_first_token*1000:.2f} ms")
+                        print(f"      LLM First Token: {llm_first_token*1000:.2f} ms")
                     
                     # 检查是否完成
                     if chunk_data.get("status") == "finished":
@@ -183,8 +183,8 @@ class AvatarVideoLatencyTester:
                         break
             
             llm_total_time = llm_complete_time - llm_start
-            print(f"     ✅ LLM完成: {llm_total_time*1000:.2f} ms")
-            print(f"     📝 响应: {full_text[:100]}...")
+            print(f"      LLM完成: {llm_total_time*1000:.2f} ms")
+            print(f"      响应: {full_text[:100]}...")
             
             # 阶段2: 发送到Lip-sync（模拟Backend的行为）
             print(f"\n  [2/2] 发送到 Lip-sync...")
@@ -208,15 +208,15 @@ class AvatarVideoLatencyTester:
             lipsync_latency = lipsync_end - lipsync_start
             
             if lipsync_response.status_code == 200:
-                print(f"     ✅ Lip-sync接收: {lipsync_latency*1000:.2f} ms")
+                print(f"      Lip-sync接收: {lipsync_latency*1000:.2f} ms")
             else:
-                print(f"     ⚠️  Lip-sync返回: {lipsync_response.status_code}")
+                print(f"       Lip-sync返回: {lipsync_response.status_code}")
             
             # 总延迟
             total_latency = time.time() - pipeline_start
             
             # 打印总结
-            print(f"\n  📊 完整管道延迟分析:")
+            print(f"\n   完整管道延迟分析:")
             print(f"  {'阶段':<20} {'延迟':<15} {'说明'}")
             print(f"  {'-'*20} {'-'*15} {'-'*30}")
             self.print_metric("LLM First Token", llm_first_token, indent=2)
@@ -225,7 +225,7 @@ class AvatarVideoLatencyTester:
             print(f"  {'-'*20} {'-'*15}")
             self.print_metric("总延迟（到后端）", total_latency, indent=2)
             
-            print(f"\n  ℹ️  重要说明:")
+            print(f"\n    重要说明:")
             print(f"     1. 以上是到Lip-sync服务接收文本的延迟")
             print(f"     2. TTS生成音频: 异步处理，实际延迟取决于文本长度")
             print(f"     3. Lip-sync生成视频: 实时流式处理")
@@ -244,7 +244,7 @@ class AvatarVideoLatencyTester:
             }
             
         except Exception as e:
-            print(f"\n  ❌ 测试失败: {e}")
+            print(f"\n   测试失败: {e}")
             import traceback
             traceback.print_exc()
             return {'success': False, 'error': str(e)}
@@ -262,8 +262,8 @@ class AvatarVideoLatencyTester:
         """
         self.print_header("视频响应延迟估算")
         
-        print(f"  📝 测试问题: '{question}'")
-        print(f"\n  🔄 完整流程:")
+        print(f"   测试问题: '{question}'")
+        print(f"\n   完整流程:")
         print(f"     用户发问 → Backend → LLM → Lip-sync → TTS → 视频生成 → WebRTC → 用户看到")
         
         # 运行完整管道测试
@@ -271,7 +271,7 @@ class AvatarVideoLatencyTester:
         
         if result.get('success'):
             # 估算额外延迟
-            print(f"\n  📊 延迟估算:")
+            print(f"\n   延迟估算:")
             
             llm_first = result['llm_first_token']
             llm_total = result['llm_total_time']
@@ -299,17 +299,17 @@ class AvatarVideoLatencyTester:
             print(f"  " + "-"*50)
             self.print_metric("总延迟（估算）", total_estimated, unit="s", indent=4)
             
-            print(f"\n  💡 优化建议:")
+            print(f"\n   优化建议:")
             if llm_first > 1.0:
-                print(f"     ⚠️  LLM First Token较慢 ({llm_first*1000:.0f}ms)，建议优化LLM服务")
+                print(f"       LLM First Token较慢 ({llm_first*1000:.0f}ms)，建议优化LLM服务")
             if estimated_tts > 2.0:
-                print(f"     ⚠️  文本较长，TTS延迟较高，考虑分段处理")
+                print(f"       文本较长，TTS延迟较高，考虑分段处理")
             if total_estimated < 2.0:
-                print(f"     ✅ 总延迟良好 (< 2秒)")
+                print(f"      总延迟良好 (< 2秒)")
             elif total_estimated < 5.0:
-                print(f"     ⚡ 总延迟可接受 (2-5秒)")
+                print(f"      总延迟可接受 (2-5秒)")
             else:
-                print(f"     ⚠️  总延迟较高 (> 5秒)，需要优化")
+                print(f"       总延迟较高 (> 5秒)，需要优化")
             
             result['estimated_tts_latency'] = estimated_tts
             result['estimated_webrtc_latency'] = estimated_webrtc
@@ -328,7 +328,7 @@ class AvatarVideoLatencyTester:
         Returns:
             dict: 综合测试结果
         """
-        self.print_header("🎬 数字人视频响应延迟综合测试", char="=", length=70)
+        self.print_header(" 数字人视频响应延迟综合测试", char="=", length=70)
         
         results = {
             'timestamp': datetime.now().isoformat(),
@@ -376,11 +376,11 @@ class AvatarVideoLatencyTester:
                 f.write("Echo模式延迟测试（TTS + Lip-sync）\n")
                 f.write("-"*70 + "\n")
                 if echo.get('success'):
-                    f.write(f"✅ 请求往返时间: {echo['basic_latency']*1000:.2f} ms\n")
+                    f.write(f" 请求往返时间: {echo['basic_latency']*1000:.2f} ms\n")
                     f.write(f"   测试文本: {echo['text']}\n")
                     f.write(f"   说明: {echo.get('note', 'N/A')}\n\n")
                 else:
-                    f.write(f"❌ 测试失败: {echo.get('error')}\n\n")
+                    f.write(f" 测试失败: {echo.get('error')}\n\n")
             
             # 完整管道测试结果
             if 'full_pipeline' in results['tests']:
@@ -389,10 +389,10 @@ class AvatarVideoLatencyTester:
                 f.write("完整管道延迟测试\n")
                 f.write("-"*70 + "\n")
                 if pipeline.get('success'):
-                    f.write(f"✅ LLM First Token: {pipeline['llm_first_token']*1000:.2f} ms\n")
-                    f.write(f"✅ LLM完整响应: {pipeline['llm_total_time']*1000:.2f} ms\n")
-                    f.write(f"✅ Lip-sync接收: {pipeline['lipsync_latency']*1000:.2f} ms\n")
-                    f.write(f"✅ 后端总延迟: {pipeline['total_backend_latency']*1000:.2f} ms\n\n")
+                    f.write(f" LLM First Token: {pipeline['llm_first_token']*1000:.2f} ms\n")
+                    f.write(f" LLM完整响应: {pipeline['llm_total_time']*1000:.2f} ms\n")
+                    f.write(f" Lip-sync接收: {pipeline['lipsync_latency']*1000:.2f} ms\n")
+                    f.write(f" 后端总延迟: {pipeline['total_backend_latency']*1000:.2f} ms\n\n")
                     
                     if 'estimated_total_latency' in pipeline:
                         f.write("延迟估算:\n")
@@ -403,7 +403,7 @@ class AvatarVideoLatencyTester:
                     
                     f.write(f"响应内容:\n{pipeline['response_text'][:500]}...\n\n")
                 else:
-                    f.write(f"❌ 测试失败: {pipeline.get('error')}\n\n")
+                    f.write(f" 测试失败: {pipeline.get('error')}\n\n")
             
             f.write("="*70 + "\n")
             f.write("说明:\n")
@@ -412,15 +412,15 @@ class AvatarVideoLatencyTester:
             f.write("- 网络条件会影响WebRTC传输延迟\n")
             f.write("="*70 + "\n")
         
-        self.print_header("📊 测试完成")
-        print(f"\n  💾 结果已保存:")
+        self.print_header(" 测试完成")
+        print(f"\n   结果已保存:")
         print(f"     - JSON: {json_filename}")
         print(f"     - TXT:  {txt_filename}")
         
         # 打印关键指标摘要
         if 'full_pipeline' in results['tests'] and results['tests']['full_pipeline'].get('success'):
             pipeline = results['tests']['full_pipeline']
-            print(f"\n  ⚡ 关键指标:")
+            print(f"\n   关键指标:")
             print(f"     - LLM First Token: {pipeline['llm_first_token']*1000:.2f} ms")
             if 'estimated_total_latency' in pipeline:
                 print(f"     - 估算总延迟: {pipeline['estimated_total_latency']:.2f} s")
@@ -430,7 +430,7 @@ class AvatarVideoLatencyTester:
 
 def main():
     """主测试函数"""
-    print("\n🎬 数字人视频响应延迟测试工具\n")
+    print("\n 数字人视频响应延迟测试工具\n")
     
     # 创建测试器
     tester = AvatarVideoLatencyTester(output_dir="output")
@@ -473,9 +473,9 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试被用户中断")
+        print("\n\n  测试被用户中断")
     except Exception as e:
-        print(f"\n\n❌ 测试过程中发生错误: {e}")
+        print(f"\n\n 测试过程中发生错误: {e}")
         import traceback
         traceback.print_exc()
 

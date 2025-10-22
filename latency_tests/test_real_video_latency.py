@@ -31,11 +31,11 @@ class RealVideoLatencyTester:
         """打印指标"""
         spaces = " " * indent
         if unit == "ms":
-            print(f"{spaces}✅ {name}: {value*1000:.2f} {unit}")
+            print(f"{spaces} {name}: {value*1000:.2f} {unit}")
         elif unit == "s":
-            print(f"{spaces}✅ {name}: {value:.4f} {unit}")
+            print(f"{spaces} {name}: {value:.4f} {unit}")
         else:
-            print(f"{spaces}✅ {name}: {value} {unit}")
+            print(f"{spaces} {name}: {value} {unit}")
     
     def test_backend_to_first_video_segment(self, question, auth_token=None):
         """
@@ -54,9 +54,9 @@ class RealVideoLatencyTester:
         self.print_header("Backend到第一段视频文本的延迟测试")
         
         try:
-            print(f"  📝 测试问题: '{question}'")
-            print(f"  🔗 Backend URL: {self.backend_url}")
-            print(f"\n  ⏱️  测试流程:")
+            print(f"   测试问题: '{question}'")
+            print(f"   Backend URL: {self.backend_url}")
+            print(f"\n    测试流程:")
             print(f"     1. 发送问题到Backend")
             print(f"     2. Backend调用LLM流式响应")
             print(f"     3. Backend发送第一段文本到Lip-sync")
@@ -71,12 +71,12 @@ class RealVideoLatencyTester:
             if auth_token:
                 headers['Authorization'] = f'Bearer {auth_token}'
             else:
-                print(f"\n  ⚠️  未提供JWT令牌，请求可能失败")
+                print(f"\n    未提供JWT令牌，请求可能失败")
                 return {'success': False, 'error': 'No auth token'}
             
             # 记录开始时间
             start_time = time.time()
-            print(f"\n  🚀 发送请求... ({datetime.now().strftime('%H:%M:%S.%f')[:-3]})")
+            print(f"\n   发送请求... ({datetime.now().strftime('%H:%M:%S.%f')[:-3]})")
             
             # 发送请求（这是同步的，会等待Backend完成所有处理）
             response = requests.post(
@@ -89,25 +89,25 @@ class RealVideoLatencyTester:
             end_time = time.time()
             total_latency = end_time - start_time
             
-            print(f"  ✅ 收到响应 ({datetime.now().strftime('%H:%M:%S.%f')[:-3]})")
+            print(f"   收到响应 ({datetime.now().strftime('%H:%M:%S.%f')[:-3]})")
             
             if response.status_code == 200:
                 result = response.json()
                 text_output = result.get('text_output', '')
                 
-                print(f"\n  📊 延迟分析:")
+                print(f"\n   延迟分析:")
                 self.print_metric("Backend总处理时间", total_latency)
                 print(f"\n     这包括:")
                 print(f"     - LLM流式生成文本")
                 print(f"     - Backend分段发送文本到Lip-sync (同步)")
                 print(f"     - Backend接收完整响应并返回")
                 
-                print(f"\n  💬 响应内容:")
+                print(f"\n   响应内容:")
                 print(f"     长度: {len(text_output)} 字符")
                 preview = text_output[:200] if len(text_output) > 200 else text_output
                 print(f"     内容: {preview}...")
                 
-                print(f"\n  ℹ️  重要说明:")
+                print(f"\n    重要说明:")
                 print(f"     1. 这个延迟是Backend完整处理的时间")
                 print(f"     2. 用户在这个时间后会看到数字人开始说话")
                 print(f"     3. TTS和视频生成在Lip-sync内部同步处理")
@@ -121,7 +121,7 @@ class RealVideoLatencyTester:
                     'note': 'This is the total backend processing time including LLM and forwarding to Lip-sync'
                 }
             else:
-                print(f"\n  ❌ Backend返回错误: {response.status_code}")
+                print(f"\n   Backend返回错误: {response.status_code}")
                 print(f"     {response.text}")
                 return {
                     'success': False,
@@ -130,7 +130,7 @@ class RealVideoLatencyTester:
                 }
                 
         except Exception as e:
-            print(f"\n  ❌ 测试失败: {e}")
+            print(f"\n   测试失败: {e}")
             import traceback
             traceback.print_exc()
             return {'success': False, 'error': str(e)}
@@ -143,7 +143,7 @@ class RealVideoLatencyTester:
         self.print_header("LLM纯响应延迟测试（参考）")
         
         try:
-            print(f"  📝 测试问题: '{question}'")
+            print(f"   测试问题: '{question}'")
             
             start_time = time.time()
             
@@ -188,10 +188,10 @@ class RealVideoLatencyTester:
             first_token_latency = first_chunk_time - start_time
             total_latency = last_chunk_time - start_time
             
-            print(f"\n  📊 LLM延迟:")
+            print(f"\n   LLM延迟:")
             self.print_metric("First Token延迟", first_token_latency)
             self.print_metric("完整生成时间", total_latency)
-            print(f"  📝 响应长度: {len(full_text)} 字符")
+            print(f"   响应长度: {len(full_text)} 字符")
             
             return {
                 'success': True,
@@ -202,12 +202,12 @@ class RealVideoLatencyTester:
             }
             
         except Exception as e:
-            print(f"\n  ❌ 测试失败: {e}")
+            print(f"\n   测试失败: {e}")
             return {'success': False, 'error': str(e)}
     
     def run_comprehensive_test(self, question="What is machine learning?", auth_token=None):
         """运行综合测试"""
-        self.print_header("🎬 真实视频响应延迟综合测试", char="=", length=70)
+        self.print_header(" 真实视频响应延迟综合测试", char="=", length=70)
         
         results = {
             'timestamp': datetime.now().isoformat(),
@@ -235,12 +235,12 @@ class RealVideoLatencyTester:
                 backend_time = backend_result['backend_total_latency']
                 overhead = backend_time - llm_time
                 
-                print(f"\n  📊 延迟对比:")
+                print(f"\n   延迟对比:")
                 self.print_metric("LLM生成时间", llm_time)
                 self.print_metric("Backend总时间", backend_time)
                 self.print_metric("额外开销", overhead)
                 
-                print(f"\n  💡 延迟组成:")
+                print(f"\n   延迟组成:")
                 print(f"     - LLM生成文本: {llm_time*1000:.2f} ms")
                 print(f"     - Backend处理开销: {overhead*1000:.2f} ms")
                 print(f"       (包括: 分段处理 + 发送到Lip-sync + 网络)")
@@ -257,8 +257,8 @@ class RealVideoLatencyTester:
                 }
         else:
             print("\n")
-            self.print_header("⚠️  跳过Backend测试（需要JWT令牌）", char="-")
-            print(f"\n  💡 提示: 先运行 python get_jwt_token.py 获取令牌")
+            self.print_header("  跳过Backend测试（需要JWT令牌）", char="-")
+            print(f"\n   提示: 先运行 python get_jwt_token.py 获取令牌")
         
         # 保存结果
         self.save_results(results)
@@ -290,11 +290,11 @@ class RealVideoLatencyTester:
                 f.write("LLM纯响应延迟（参考）\n")
                 f.write("-"*70 + "\n")
                 if llm.get('success'):
-                    f.write(f"✅ First Token: {llm['first_token_latency']*1000:.2f} ms\n")
-                    f.write(f"✅ 完整生成: {llm['total_latency']*1000:.2f} ms\n")
+                    f.write(f" First Token: {llm['first_token_latency']*1000:.2f} ms\n")
+                    f.write(f" 完整生成: {llm['total_latency']*1000:.2f} ms\n")
                     f.write(f"   响应长度: {llm['response_length']} 字符\n\n")
                 else:
-                    f.write(f"❌ 测试失败: {llm.get('error')}\n\n")
+                    f.write(f" 测试失败: {llm.get('error')}\n\n")
             
             # Backend测试
             if 'backend_full' in results['tests']:
@@ -303,11 +303,11 @@ class RealVideoLatencyTester:
                 f.write("Backend完整处理延迟\n")
                 f.write("-"*70 + "\n")
                 if backend.get('success'):
-                    f.write(f"✅ Backend总时间: {backend['backend_total_latency']*1000:.2f} ms\n")
+                    f.write(f" Backend总时间: {backend['backend_total_latency']*1000:.2f} ms\n")
                     f.write(f"   (包括LLM生成 + 分段发送到Lip-sync)\n")
                     f.write(f"   响应长度: {backend['response_length']} 字符\n\n")
                 else:
-                    f.write(f"❌ 测试失败: {backend.get('error')}\n\n")
+                    f.write(f" 测试失败: {backend.get('error')}\n\n")
             
             # 综合分析
             if 'analysis' in results:
@@ -327,8 +327,8 @@ class RealVideoLatencyTester:
             f.write("- 实际用户感知延迟 = Backend总时间 + WebRTC传输\n")
             f.write("="*70 + "\n")
         
-        self.print_header("📊 测试完成")
-        print(f"\n  💾 结果已保存:")
+        self.print_header(" 测试完成")
+        print(f"\n   结果已保存:")
         print(f"     - JSON: {json_filename}")
         print(f"     - TXT:  {txt_filename}\n")
         print("="*70 + "\n")
@@ -336,7 +336,7 @@ class RealVideoLatencyTester:
 
 def main():
     """主测试函数"""
-    print("\n🎬 真实视频响应延迟测试工具\n")
+    print("\n 真实视频响应延迟测试工具\n")
     
     # 创建测试器
     tester = RealVideoLatencyTester(output_dir="output")
@@ -348,10 +348,10 @@ def main():
     if os.path.exists(token_file):
         with open(token_file, 'r') as f:
             auth_token = f.read().strip()
-        print(f"  ✅ 找到保存的JWT令牌")
+        print(f"   找到保存的JWT令牌")
     else:
-        print(f"  ⚠️  未找到JWT令牌")
-        print(f"  💡 运行 'python get_jwt_token.py' 获取令牌")
+        print(f"    未找到JWT令牌")
+        print(f"   运行 'python get_jwt_token.py' 获取令牌")
         print(f"  或者只运行LLM延迟测试（不需要令牌）\n")
     
     # 测试问题
@@ -392,9 +392,9 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试被用户中断")
+        print("\n\n  测试被用户中断")
     except Exception as e:
-        print(f"\n\n❌ 测试过程中发生错误: {e}")
+        print(f"\n\n 测试过程中发生错误: {e}")
         import traceback
         traceback.print_exc()
 

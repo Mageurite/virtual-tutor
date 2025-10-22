@@ -12,14 +12,14 @@ from test_service_latency import ServiceLatencyTester
 def quick_test():
     """运行快速测试"""
     print("\n" + "="*70)
-    print("  🚀 快速延迟测试")
+    print("   快速延迟测试")
     print("="*70)
     
     # 默认测试消息
     test_message = "What is machine learning?"
     
-    print(f"\n📝 使用默认测试消息: '{test_message}'")
-    print("⏳ 开始测试...\n")
+    print(f"\n 使用默认测试消息: '{test_message}'")
+    print(" 开始测试...\n")
     
     # 1. 测试LLM First Token延迟
     print("-"*70)
@@ -45,32 +45,32 @@ def quick_test():
     
     # 生成快速报告
     print("\n" + "="*70)
-    print("  📊 测试摘要")
+    print("   测试摘要")
     print("="*70)
     
     # LLM结果
     if llm_result.get('success'):
-        print(f"\n✅ LLM测试成功:")
+        print(f"\n LLM测试成功:")
         print(f"   - First Token延迟: {llm_result['first_token_latency']*1000:.2f} ms")
         print(f"   - 总响应时间: {llm_result['total_latency']*1000:.2f} ms")
         print(f"   - 生成速度: {llm_result['generation_speed']:.2f} 字符/秒")
     else:
-        print(f"\n❌ LLM测试失败: {llm_result.get('error')}")
+        print(f"\n LLM测试失败: {llm_result.get('error')}")
     
     # 服务健康状态
-    print(f"\n📡 服务状态:")
+    print(f"\n 服务状态:")
     online_count = 0
     total_count = len(service_results)
     
     for service_key, result in service_results.items():
         service_name = service_tester.services[service_key]['name']
         if result.get('online'):
-            status = "✅ 在线"
+            status = " 在线"
             online_count += 1
             latency = result.get('avg_latency', 0) * 1000
             print(f"   {status} - {service_name} ({latency:.2f} ms)")
         else:
-            status = "❌ 离线"
+            status = " 离线"
             print(f"   {status} - {service_name}")
     
     print(f"\n   在线服务: {online_count}/{total_count}")
@@ -92,7 +92,7 @@ def quick_test():
     with open(output_file, 'w', encoding='utf-8') as f:
         json.dump(quick_results, f, indent=2, ensure_ascii=False)
     
-    print(f"\n💾 结果已保存到: {output_file}")
+    print(f"\n 结果已保存到: {output_file}")
     print("\n" + "="*70 + "\n")
     
     return quick_results
@@ -102,10 +102,10 @@ if __name__ == "__main__":
     try:
         quick_test()
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试被用户中断")
+        print("\n\n  测试被用户中断")
         sys.exit(1)
     except Exception as e:
-        print(f"\n\n❌ 测试失败: {e}")
+        print(f"\n\n 测试失败: {e}")
         import traceback
         traceback.print_exc()
         sys.exit(1)

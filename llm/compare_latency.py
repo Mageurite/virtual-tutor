@@ -38,7 +38,7 @@ class LatencyTester:
     def test_endpoint(self, url: str, question: str, label: str) -> Optional[Dict]:
         """测试单个端点"""
         print(f"\n{'='*70}")
-        print(f"🧪 测试: {label}")
+        print(f" 测试: {label}")
         print(f"{'='*70}")
         print(f"问题: {question}")
         print(f"端点: {url}")
@@ -71,7 +71,7 @@ class LatencyTester:
                         if first_chunk_time is None and chunk_data.get("status") == "streaming":
                             first_chunk_time = time.time()
                             ttft = first_chunk_time - start_time
-                            print(f"⚡ 首字延迟 (TTFT): {ttft:.3f}s")
+                            print(f" 首字延迟 (TTFT): {ttft:.3f}s")
                         
                         # 累积内容
                         if chunk_data.get("status") == "streaming":
@@ -86,7 +86,7 @@ class LatencyTester:
                         # 完成
                         if chunk_data.get("status") == "finished":
                             total_time = time.time() - start_time
-                            print(f"✅ 完成!")
+                            print(f" 完成!")
                             print(f"   总时间: {total_time:.3f}s")
                             print(f"   总chunks: {chunks_received}")
                             print(f"   响应长度: {len(total_content)} 字符")
@@ -115,15 +115,15 @@ class LatencyTester:
                     }
         
         except requests.exceptions.Timeout:
-            print(f"❌ 超时错误")
+            print(f" 超时错误")
             return {"success": False, "error": "Timeout"}
         
         except requests.exceptions.ConnectionError:
-            print(f"❌ 连接错误: 服务可能未启动")
+            print(f" 连接错误: 服务可能未启动")
             return {"success": False, "error": "Connection failed"}
         
         except Exception as e:
-            print(f"❌ 错误: {e}")
+            print(f" 错误: {e}")
             return {"success": False, "error": str(e)}
     
     def check_service(self, port):
@@ -137,17 +137,17 @@ class LatencyTester:
     def start_original_service(self):
         """启动原版服务"""
         print("\n" + "="*70)
-        print("🔧 自动服务管理")
+        print(" 自动服务管理")
         print("="*70)
         
         # 检查原版是否已经在运行
         if self.check_service(8610):
-            print("✅ 原版服务 (8610) 已在运行")
+            print(" 原版服务 (8610) 已在运行")
             self.original_was_running = True
             return True
         
-        print("⚠️  原版服务 (8610) 未运行")
-        print("🚀 正在启动原版服务...")
+        print("  原版服务 (8610) 未运行")
+        print(" 正在启动原版服务...")
         
         try:
             # 获取项目目录
@@ -169,22 +169,22 @@ class LatencyTester:
             )
             
             # 等待服务启动
-            print("⏳ 等待服务启动...", end='', flush=True)
+            print(" 等待服务启动...", end='', flush=True)
             max_wait = 30  # 最多等30秒
             for i in range(max_wait):
                 time.sleep(1)
                 if self.check_service(8610):
-                    print(" ✅")
-                    print(f"✅ 原版服务已启动 (PID: {self.original_process.pid})")
+                    print(" ")
+                    print(f" 原版服务已启动 (PID: {self.original_process.pid})")
                     return True
                 print(".", end='', flush=True)
             
-            print(" ❌")
-            print("❌ 原版服务启动超时")
+            print(" ")
+            print(" 原版服务启动超时")
             return False
             
         except Exception as e:
-            print(f"❌ 启动原版服务失败: {e}")
+            print(f" 启动原版服务失败: {e}")
             return False
     
     def stop_original_service(self):
@@ -193,31 +193,31 @@ class LatencyTester:
             return
         
         if self.original_was_running:
-            print("\n💡 原版服务原本就在运行，保持运行状态")
+            print("\n 原版服务原本就在运行，保持运行状态")
             return
         
         if self.original_process:
             print("\n" + "="*70)
-            print("🛑 清理临时服务")
+            print(" 清理临时服务")
             print("="*70)
-            print("🔄 正在停止原版服务...")
+            print(" 正在停止原版服务...")
             
             try:
                 # 杀死整个进程组
                 os.killpg(os.getpgid(self.original_process.pid), signal.SIGTERM)
                 self.original_process.wait(timeout=5)
-                print("✅ 原版服务已停止")
+                print(" 原版服务已停止")
             except subprocess.TimeoutExpired:
-                print("⚠️  强制停止...")
+                print("  强制停止...")
                 os.killpg(os.getpgid(self.original_process.pid), signal.SIGKILL)
-                print("✅ 原版服务已强制停止")
+                print(" 原版服务已强制停止")
             except Exception as e:
-                print(f"⚠️  停止服务时出错: {e}")
+                print(f"  停止服务时出错: {e}")
     
     def run_comparison(self, question: str, rounds: int = 1):
         """运行完整的对比测试"""
         print("\n" + "="*70)
-        print("🚀 延迟对比测试")
+        print(" 延迟对比测试")
         print("="*70)
         print(f"测试轮数: {rounds}")
         print(f"测试问题: {question}")
@@ -227,7 +227,7 @@ class LatencyTester:
         # 如果启用自动管理，先启动原版服务
         if self.auto_manage:
             if not self.start_original_service():
-                print("\n❌ 无法启动原版服务，测试终止")
+                print("\n 无法启动原版服务，测试终止")
                 return
             print()  # 空行
         
@@ -251,7 +251,7 @@ class LatencyTester:
             
             # 等待一下，避免缓存影响
             if rounds > 1:
-                print("\n⏳ 等待3秒...")
+                print("\n 等待3秒...")
                 time.sleep(3)
             
             # 测试优化版
@@ -265,7 +265,7 @@ class LatencyTester:
             
             # 轮次间等待
             if round_num < rounds:
-                print("\n⏳ 等待5秒后进行下一轮...")
+                print("\n 等待5秒后进行下一轮...")
                 time.sleep(5)
         
         # 显示对比结果
@@ -278,7 +278,7 @@ class LatencyTester:
     def show_comparison(self, original_results, optimized_results, question):
         """显示对比结果"""
         if not original_results or not optimized_results:
-            print("\n❌ 测试数据不完整，无法对比")
+            print("\n 测试数据不完整，无法对比")
             return
         
         # 计算平均值
@@ -295,7 +295,7 @@ class LatencyTester:
         total_improvement = ((original_total - optimized_total) / original_total) * 100 if original_total > 0 else 0
         
         print("\n" + "="*70)
-        print("📊 对比结果总结")
+        print(" 对比结果总结")
         print("="*70)
         
         print(f"\n测试问题: {question}")
@@ -305,51 +305,51 @@ class LatencyTester:
         print("-"*70)
         
         # 首字延迟 (TTFT) - 最重要的指标
-        print(f"{'⚡ 首字延迟 (TTFT)':<20} {original_ttft:<15.3f}s {optimized_ttft:<15.3f}s ", end="")
+        print(f"{' 首字延迟 (TTFT)':<20} {original_ttft:<15.3f}s {optimized_ttft:<15.3f}s ", end="")
         if ttft_improvement > 0:
-            print(f"✅ +{ttft_improvement:.1f}%")
+            print(f" +{ttft_improvement:.1f}%")
         else:
-            print(f"❌ {ttft_improvement:.1f}%")
+            print(f" {ttft_improvement:.1f}%")
         
         # 总时间
-        print(f"{'⏱️  总时间':<20} {original_total:<15.3f}s {optimized_total:<15.3f}s ", end="")
+        print(f"{'  总时间':<20} {original_total:<15.3f}s {optimized_total:<15.3f}s ", end="")
         if total_improvement > 0:
-            print(f"✅ +{total_improvement:.1f}%")
+            print(f" +{total_improvement:.1f}%")
         else:
-            print(f"❌ {total_improvement:.1f}%")
+            print(f" {total_improvement:.1f}%")
         
         # Chunks
         original_chunks = avg(original_results, "chunks")
         optimized_chunks = avg(optimized_results, "chunks")
-        print(f"{'📦 Chunks数量':<20} {original_chunks:<15.0f} {optimized_chunks:<15.0f} -")
+        print(f"{' Chunks数量':<20} {original_chunks:<15.0f} {optimized_chunks:<15.0f} -")
         
         # 响应长度
         original_len = avg(original_results, "response_length")
         optimized_len = avg(optimized_results, "response_length")
-        print(f"{'📝 响应长度':<20} {original_len:<15.0f} {optimized_len:<15.0f} -")
+        print(f"{' 响应长度':<20} {original_len:<15.0f} {optimized_len:<15.0f} -")
         
         print("\n" + "="*70)
-        print("🎯 总结")
+        print(" 总结")
         print("="*70)
         
         if ttft_improvement > 30:
-            print(f"✅✅✅ 优秀! 首字延迟提升了 {ttft_improvement:.1f}%")
+            print(f" 优秀! 首字延迟提升了 {ttft_improvement:.1f}%")
             print(f"     用户等待时间从 {original_ttft:.2f}s 降至 {optimized_ttft:.2f}s")
         elif ttft_improvement > 10:
-            print(f"✅✅ 良好! 首字延迟提升了 {ttft_improvement:.1f}%")
+            print(f" 良好! 首字延迟提升了 {ttft_improvement:.1f}%")
         elif ttft_improvement > 0:
-            print(f"✅ 有改善，首字延迟提升了 {ttft_improvement:.1f}%")
+            print(f" 有改善，首字延迟提升了 {ttft_improvement:.1f}%")
         else:
-            print(f"⚠️  首字延迟未改善，可能需要进一步优化")
+            print(f"  首字延迟未改善，可能需要进一步优化")
         
-        print("\n💡 说明:")
+        print("\n 说明:")
         print("   - 首字延迟 (TTFT) 是用户感知的关键指标")
         print("   - 优化目标是让用户更快看到响应开始")
         print("   - 总时间变长可能是因为生成了更详细的回答")
         
         # 显示响应预览
         if optimized_results and "response_preview" in optimized_results[0]:
-            print("\n📄 优化版响应预览:")
+            print("\n 优化版响应预览:")
             print("-"*70)
             print(optimized_results[0]["response_preview"])
             print("-"*70)
@@ -381,20 +381,20 @@ def main():
     
     # 检查服务状态
     if args.check:
-        print("\n🔍 检查服务状态...")
+        print("\n 检查服务状态...")
         print("-"*70)
         
         try:
             r1 = requests.get("http://localhost:8610/health", timeout=2)
-            print(f"✅ 原版服务 (8610): 运行中")
+            print(f" 原版服务 (8610): 运行中")
         except:
-            print(f"❌ 原版服务 (8610): 未运行")
+            print(f" 原版服务 (8610): 未运行")
         
         try:
             r2 = requests.get("http://localhost:8611/health", timeout=2)
-            print(f"✅ 优化版服务 (8611): 运行中")
+            print(f" 优化版服务 (8611): 运行中")
         except:
-            print(f"❌ 优化版服务 (8611): 未运行")
+            print(f" 优化版服务 (8611): 未运行")
         
         print("-"*70)
         return
@@ -418,12 +418,12 @@ if __name__ == "__main__":
         
         main()
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试中断")
+        print("\n\n  测试中断")
         if tester and tester.auto_manage:
             tester.stop_original_service()
         sys.exit(1)
     except Exception as e:
-        print(f"\n❌ 错误: {e}")
+        print(f"\n 错误: {e}")
         import traceback
         traceback.print_exc()
         if tester and tester.auto_manage:

@@ -24,7 +24,7 @@ def get_jwt_token(email, password, backend_url="http://localhost:8203"):
     Returns:
         str: JWT令牌，如果失败返回None
     """
-    print(f"🔐 正在登录...")
+    print(f" 正在登录...")
     print(f"   邮箱: {email}")
     print(f"   Backend: {backend_url}")
     
@@ -44,8 +44,8 @@ def get_jwt_token(email, password, backend_url="http://localhost:8203"):
             token = data.get('token')
             
             if token:
-                print(f"\n✅ 登录成功！")
-                print(f"\n📋 JWT令牌:")
+                print(f"\n 登录成功！")
+                print(f"\n JWT令牌:")
                 print(f"{'='*70}")
                 print(token)
                 print(f"{'='*70}")
@@ -55,7 +55,7 @@ def get_jwt_token(email, password, backend_url="http://localhost:8203"):
                 with open(token_file, 'w') as f:
                     f.write(token)
                 
-                print(f"\n💾 令牌已保存到: {token_file}")
+                print(f"\n 令牌已保存到: {token_file}")
                 print(f"   (可以在测试时自动读取)")
                 
                 # 显示令牌信息
@@ -63,23 +63,23 @@ def get_jwt_token(email, password, backend_url="http://localhost:8203"):
                 
                 return token
             else:
-                print(f"\n❌ 登录失败: 响应中没有令牌")
+                print(f"\n 登录失败: 响应中没有令牌")
                 return None
                 
         elif response.status_code == 401:
-            print(f"\n❌ 登录失败: 邮箱或密码错误")
+            print(f"\n 登录失败: 邮箱或密码错误")
             return None
         else:
-            print(f"\n❌ 登录失败: HTTP {response.status_code}")
+            print(f"\n 登录失败: HTTP {response.status_code}")
             print(f"   {response.text}")
             return None
             
     except requests.exceptions.ConnectionError:
-        print(f"\n❌ 连接失败: 无法连接到Backend服务")
+        print(f"\n 连接失败: 无法连接到Backend服务")
         print(f"   请确保Backend服务正在运行: {backend_url}")
         return None
     except Exception as e:
-        print(f"\n❌ 错误: {e}")
+        print(f"\n 错误: {e}")
         import traceback
         traceback.print_exc()
         return None
@@ -87,7 +87,7 @@ def get_jwt_token(email, password, backend_url="http://localhost:8203"):
 
 def print_token_info(token, backend_url):
     """显示令牌信息"""
-    print(f"\n📊 令牌信息:")
+    print(f"\n 令牌信息:")
     
     # 尝试获取令牌状态
     try:
@@ -99,10 +99,10 @@ def print_token_info(token, backend_url):
         
         if response.status_code == 200:
             data = response.json()
-            print(f"   ⏱️  有效期: {data.get('expires_in_minutes', 'N/A')} 分钟")
-            print(f"   📅 剩余: {data.get('expires_in_seconds', 'N/A')} 秒")
+            print(f"     有效期: {data.get('expires_in_minutes', 'N/A')} 分钟")
+            print(f"    剩余: {data.get('expires_in_seconds', 'N/A')} 秒")
         else:
-            print(f"   ⚠️  无法获取令牌状态")
+            print(f"     无法获取令牌状态")
     except:
         pass
 
@@ -116,7 +116,7 @@ def load_saved_token():
             token = f.read().strip()
         
         if token:
-            print(f"✅ 找到保存的令牌")
+            print(f" 找到保存的令牌")
             return token
     
     return None
@@ -125,17 +125,17 @@ def load_saved_token():
 def interactive_login():
     """交互式登录"""
     print("\n" + "="*70)
-    print("  🔐 JWT令牌获取工具")
+    print("   JWT令牌获取工具")
     print("="*70)
     
     # 检查是否有保存的令牌
     saved_token = load_saved_token()
     if saved_token:
-        print(f"\n💡 发现保存的令牌")
+        print(f"\n 发现保存的令牌")
         use_saved = input("   是否使用保存的令牌? (Y/n): ").strip().lower()
         
         if use_saved != 'n':
-            print(f"\n📋 使用保存的令牌:")
+            print(f"\n 使用保存的令牌:")
             print(f"{'='*70}")
             print(saved_token)
             print(f"{'='*70}")
@@ -146,7 +146,7 @@ def interactive_login():
     # 获取用户输入
     email = input("  邮箱: ").strip()
     if not email:
-        print("❌ 邮箱不能为空")
+        print(" 邮箱不能为空")
         return None
     
     import getpass
@@ -157,7 +157,7 @@ def interactive_login():
         password = input("  密码: ")
     
     if not password:
-        print("❌ 密码不能为空")
+        print(" 密码不能为空")
         return None
     
     # 后端URL（可选）
@@ -191,13 +191,13 @@ def main():
             token = get_jwt_token(email, password, backend_url)
     else:
         # 使用默认账号自动登录
-        print(f"  📧 使用默认账号: {DEFAULT_EMAIL}")
-        print(f"  💡 提示: 使用 --interactive 参数可以手动输入账号\n")
+        print(f"   使用默认账号: {DEFAULT_EMAIL}")
+        print(f"   提示: 使用 --interactive 参数可以手动输入账号\n")
         
         token = get_jwt_token(DEFAULT_EMAIL, DEFAULT_PASSWORD, DEFAULT_BACKEND_URL)
     
     if token:
-        print(f"\n💡 使用提示:")
+        print(f"\n 使用提示:")
         print(f"   1. 令牌已保存到 .jwt_token 文件")
         print(f"   2. 运行延迟测试时会自动读取")
         print(f"\n   直接运行测试:")
@@ -215,10 +215,10 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n\n⚠️  已取消")
+        print("\n\n  已取消")
         sys.exit(1)
     except Exception as e:
-        print(f"\n❌ 错误: {e}")
+        print(f"\n 错误: {e}")
         import traceback
         traceback.print_exc()
         sys.exit(1)

@@ -41,7 +41,7 @@ graceful_timeout = 60
 # Hooks
 def on_starting(server):
     """服务启动时执行"""
-    print(f"\n🚀 Starting LLM Service with Gunicorn")
+    print(f"\n Starting LLM Service with Gunicorn")
     print(f"   Workers: {workers} ({worker_class})")
     print(f"   Threads per worker: {threads}")
     print(f"   Binding to {bind}")
@@ -49,11 +49,11 @@ def on_starting(server):
 
 def post_worker_init(worker):
     """Worker初始化完成后"""
-    print(f"✅ Worker {worker.pid} initialized")
+    print(f" Worker {worker.pid} initialized")
 
 def worker_exit(server, worker):
     """Worker退出时"""
-    print(f"⚠️  Worker {worker.pid} exiting")
+    print(f"  Worker {worker.pid} exiting")
 
 
 

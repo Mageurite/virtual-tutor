@@ -61,11 +61,11 @@ class ServiceLatencyTester:
         """打印指标"""
         spaces = " " * indent
         if unit == "ms":
-            print(f"{spaces}✅ {name}: {value*1000:.2f} {unit}")
+            print(f"{spaces} {name}: {value*1000:.2f} {unit}")
         elif unit == "s":
-            print(f"{spaces}✅ {name}: {value:.4f} {unit}")
+            print(f"{spaces} {name}: {value:.4f} {unit}")
         else:
-            print(f"{spaces}✅ {name}: {value} {unit}")
+            print(f"{spaces} {name}: {value} {unit}")
     
     def test_service_health(self, service_key):
         """
@@ -110,7 +110,7 @@ class ServiceLatencyTester:
             
             # 判断服务状态
             is_healthy = response.status_code < 500
-            status_icon = "✅" if is_healthy else "⚠️"
+            status_icon = "" if is_healthy else ""
             
             print(f"     {status_icon} 状态: {'在线' if is_healthy else '服务错误'}")
             print(f"        URL: {url}")
@@ -130,14 +130,14 @@ class ServiceLatencyTester:
             }
             
         except requests.exceptions.ConnectionError:
-            print(f"     ❌ 离线 - 无法连接")
+            print(f"      离线 - 无法连接")
             return {
                 'success': False,
                 'online': False,
                 'error': 'Connection refused'
             }
         except Exception as e:
-            print(f"     ❌ 错误 - {e}")
+            print(f"      错误 - {e}")
             return {
                 'success': False,
                 'online': False,
@@ -158,7 +158,7 @@ class ServiceLatencyTester:
         
         try:
             url = "http://localhost:8610/chat/stream"
-            print(f"  📝 测试消息: '{message}'")
+            print(f"   测试消息: '{message}'")
             
             start_time = time.time()
             
@@ -196,10 +196,10 @@ class ServiceLatencyTester:
                 ttft = first_chunk_time - start_time
                 processing = first_chunk_time - request_sent_time
                 
-                print(f"\n  ⚡ First Token延迟:")
+                print(f"\n   First Token延迟:")
                 self.print_metric("TTFT (总延迟)", ttft)
                 self.print_metric("处理时间", processing)
-                print(f"  📊 首个chunk: '{first_chunk_content[:50]}'")
+                print(f"   首个chunk: '{first_chunk_content[:50]}'")
                 
                 return {
                     'success': True,
@@ -211,7 +211,7 @@ class ServiceLatencyTester:
                 raise Exception("未收到响应")
                 
         except Exception as e:
-            print(f"\n  ❌ 测试失败: {e}")
+            print(f"\n   测试失败: {e}")
             return {'success': False, 'error': str(e)}
     
     def test_tts_latency(self, text="Hello world, this is a test."):
@@ -229,8 +229,8 @@ class ServiceLatencyTester:
         try:
             # 测试Edge TTS
             url = "http://localhost:7860/health"
-            print(f"  📝 测试文本: '{text}'")
-            print(f"  🔗 TTS服务: Edge TTS")
+            print(f"   测试文本: '{text}'")
+            print(f"   TTS服务: Edge TTS")
             
             # 先检查服务是否在线
             start_check = time.time()
@@ -238,12 +238,12 @@ class ServiceLatencyTester:
             check_latency = time.time() - start_check
             
             if health_response.status_code == 200:
-                print(f"\n  ✅ 服务在线")
+                print(f"\n   服务在线")
                 self.print_metric("健康检查延迟", check_latency)
                 
                 # 注意：实际的TTS inference需要音频文件，这里只测试健康检查
                 # 如需完整测试，需要提供prompt_wav文件
-                print(f"  💡 提示: 完整TTS inference测试需要音频文件")
+                print(f"   提示: 完整TTS inference测试需要音频文件")
                 
                 return {
                     'success': True,
@@ -255,7 +255,7 @@ class ServiceLatencyTester:
                 raise Exception(f"服务返回错误: {health_response.status_code}")
                 
         except Exception as e:
-            print(f"\n  ❌ 测试失败: {e}")
+            print(f"\n   测试失败: {e}")
             return {'success': False, 'error': str(e)}
     
     def test_complete_pipeline_latency(self, message="Hello, what is AI?"):
@@ -271,8 +271,8 @@ class ServiceLatencyTester:
         """
         self.print_header("完整管道延迟测试", char="-")
         
-        print(f"  📝 测试消息: '{message}'")
-        print(f"  🔄 测试流程: 前端 → Backend → LLM → TTS → Lip-sync → 前端\n")
+        print(f"   测试消息: '{message}'")
+        print(f"   测试流程: 前端 → Backend → LLM → TTS → Lip-sync → 前端\n")
         
         results = {
             'message': message,
@@ -299,7 +299,7 @@ class ServiceLatencyTester:
         if llm_result.get('success') and llm_result.get('ttft'):
             total_latency += llm_result['ttft']
         
-        print(f"\n  📊 管道延迟估算:")
+        print(f"\n   管道延迟估算:")
         if llm_result.get('success'):
             self.print_metric("LLM First Token", llm_result.get('ttft', 0))
         if tts_result.get('success'):
@@ -321,7 +321,7 @@ class ServiceLatencyTester:
         Returns:
             dict: 所有测试结果
         """
-        self.print_header("🚀 服务延迟综合测试", char="=", length=70)
+        self.print_header(" 服务延迟综合测试", char="=", length=70)
         
         results = {
             'timestamp': datetime.now().isoformat(),
@@ -382,13 +382,13 @@ class ServiceLatencyTester:
                 service_name = self.services[service_key]['name']
                 f.write(f"\n{service_name}:\n")
                 if service_result.get('success'):
-                    f.write(f"  ✅ 在线\n")
+                    f.write(f"   在线\n")
                     f.write(f"  状态码: {service_result.get('status_code')}\n")
                     f.write(f"  平均延迟: {service_result.get('avg_latency', 0)*1000:.2f} ms\n")
                     f.write(f"  最小延迟: {service_result.get('min_latency', 0)*1000:.2f} ms\n")
                     f.write(f"  最大延迟: {service_result.get('max_latency', 0)*1000:.2f} ms\n")
                 else:
-                    f.write(f"  ❌ 离线或错误\n")
+                    f.write(f"   离线或错误\n")
                     f.write(f"  错误: {service_result.get('error', 'Unknown')}\n")
             
             # LLM First Token测试
@@ -398,11 +398,11 @@ class ServiceLatencyTester:
                 f.write("LLM First Token延迟\n")
                 f.write("-"*70 + "\n")
                 if llm.get('success'):
-                    f.write(f"✅ TTFT: {llm.get('ttft', 0)*1000:.2f} ms\n")
-                    f.write(f"✅ 处理时间: {llm.get('processing_time', 0)*1000:.2f} ms\n")
+                    f.write(f" TTFT: {llm.get('ttft', 0)*1000:.2f} ms\n")
+                    f.write(f" 处理时间: {llm.get('processing_time', 0)*1000:.2f} ms\n")
                     f.write(f"   首个chunk: {llm.get('first_chunk', '')[:100]}\n")
                 else:
-                    f.write(f"❌ 测试失败: {llm.get('error')}\n")
+                    f.write(f" 测试失败: {llm.get('error')}\n")
             
             # TTS测试
             if 'tts' in results:
@@ -411,10 +411,10 @@ class ServiceLatencyTester:
                 f.write("TTS延迟\n")
                 f.write("-"*70 + "\n")
                 if tts.get('success'):
-                    f.write(f"✅ 健康检查延迟: {tts.get('health_check_latency', 0)*1000:.2f} ms\n")
+                    f.write(f" 健康检查延迟: {tts.get('health_check_latency', 0)*1000:.2f} ms\n")
                     f.write(f"   {tts.get('note', '')}\n")
                 else:
-                    f.write(f"❌ 测试失败: {tts.get('error')}\n")
+                    f.write(f" 测试失败: {tts.get('error')}\n")
             
             # 管道测试
             if 'pipeline' in results:
@@ -438,8 +438,8 @@ class ServiceLatencyTester:
             
             f.write("\n" + "="*70 + "\n")
         
-        self.print_header("📊 测试完成")
-        print(f"\n  💾 结果已保存:")
+        self.print_header(" 测试完成")
+        print(f"\n   结果已保存:")
         print(f"     - JSON: {json_filename}")
         print(f"     - TXT:  {txt_filename}\n")
         print("="*70 + "\n")
@@ -447,7 +447,7 @@ class ServiceLatencyTester:
 
 def main():
     """主测试函数"""
-    print("\n🚀 服务延迟测试工具\n")
+    print("\n 服务延迟测试工具\n")
     
     # 创建测试器
     tester = ServiceLatencyTester(output_dir="output")
@@ -490,9 +490,9 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\n\n⚠️  测试被用户中断")
+        print("\n\n  测试被用户中断")
     except Exception as e:
-        print(f"\n\n❌ 测试过程中发生错误: {e}")
+        print(f"\n\n 测试过程中发生错误: {e}")
         import traceback
         traceback.print_exc()
 
