@@ -332,19 +332,21 @@ function HomeChatList({ themeStyles }) {
                 if (avatarList.length > 0 && !selectedModel) {
                     const defaultAvatarId = avatarList[0].id;
                     setSelectedModel(defaultAvatarId);
-                    // 自动启动默认avatar
-                    adminService.startAvatar(defaultAvatarId).then(result => {
-                        if (result.success) {
-                            console.log(`Auto-started default avatar: ${defaultAvatarId}`);
-                        } else {
-                            console.warn(`Failed to auto-start avatar: ${result.message}`);
-                        }
-                    }).catch(error => {
-                        console.error(`Error auto-starting avatar:`, error);
-                    }).finally(() => {
-                        // 无论成功或失败，都结束初始加载状态
-                        setInitialLoading(false);
-                    });
+                    // 自动启动默认avatar - 已注释以节省GPU内存
+                    // adminService.startAvatar(defaultAvatarId).then(result => {
+                    //     if (result.success) {
+                    //         console.log(`Auto-started default avatar: ${defaultAvatarId}`);
+                    //     } else {
+                    //         console.warn(`Failed to auto-start avatar: ${result.message}`);
+                    //     }
+                    // }).catch(error => {
+                    //     console.error(`Error auto-starting avatar:`, error);
+                    // }).finally(() => {
+                    //     // 无论成功或失败，都结束初始加载状态
+                    //     setInitialLoading(false);
+                    // });
+                    console.log(`Selected default avatar: ${defaultAvatarId} (auto-start disabled to save GPU memory)`);
+                    setInitialLoading(false);
                 } else {
                     setInitialLoading(false);
                 }

@@ -236,15 +236,17 @@ class AvatarManager:
             logger.info(f" 等待3秒让GPU显存完全释放...")
             time.sleep(3)
             
-            #  暂时注释掉自动删除log（用于调试）
-            # log_dir = os.path.abspath(os.path.dirname(LOG_FILE))
-            # log_file_path = os.path.join(log_dir, f'avatar_{avatar_id}_{port}.log')
-            # if os.path.exists(log_file_path):
-            #     try:
-            #         os.remove(log_file_path)
-            #         logger.info(f" 已删除log文件: {log_file_path}")
-            #     except Exception as log_err:
-            #         logger.warning(f" 删除log文件失败: {log_err}")
+            # 清理log文件
+            log_dir = os.path.abspath(os.path.dirname(LOG_FILE))
+            log_file_path = os.path.join(log_dir, f'avatar_{avatar_id}_{port}.log')
+            if os.path.exists(log_file_path):
+                try:
+                    os.remove(log_file_path)
+                    logger.info(f" 已删除log文件: {log_file_path}")
+                except Exception as log_err:
+                    logger.warning(f" 删除log文件失败: {log_err}")
+            else:
+                logger.info(f" log文件不存在，无需删除: {log_file_path}")
             
             # 从列表中移除
             del self.instances[avatar_id]
@@ -364,4 +366,5 @@ def get_manager() -> AvatarManager:
     if _manager is None:
         _manager = AvatarManager()
     return _manager
+
 
