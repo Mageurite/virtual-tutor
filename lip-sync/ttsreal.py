@@ -582,6 +582,115 @@ class TencentTTS(BaseTTS):
         self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint) 
 
 ###########################################################################################
+class TacotronTTS(BaseTTS):
+    def txt_to_audio(self,msg):
+        text,textevent = msg 
+        self.stream_tts(
+            self.tacotron(
+                text,
+                self.opt.REF_FILE,  
+                self.opt.REF_TEXT,
+                self.opt.TTS_SERVER, #"http://127.0.0.1:8604",
+            ),
+            msg
+        )
+
+    def tacotron(self, text, reffile, reftext, server_url) -> Iterator[bytes]:
+        start = time.perf_counter()
+        # Tacotron server expects prompt_text as an integer for scale factor
+        # Use reftext if it's a digit, otherwise try to extract number from reffile
+        # If neither works, use default value (45)
+        if reftext and isinstance(reftext, str) and reftext.isdigit():
+            prompt_text = reftext
+        elif reftext and isinstance(reftext, (int, float)):
+            prompt_text = str(int(reftext))
+        else:
+            # Default scale factor for tacotron
+            prompt_text = "45"
+        
+        payload = {
+            'tts_text': text,
+            'prompt_text': prompt_text
+        }
+        try:
+            # Tacotron server requires prompt_wav file, use a dummy file if reffile is not available
+            if reffile and os.path.exists(reffile):
+                files = [('prompt_wav', ('prompt_wav', open(reffile, 'rb'), 'application/octet-stream'))]
+            else:
+                # Create a dummy file if no reference file is provided
+                dummy_file = BytesIO(b'dummy')
+                files = [('prompt_wav', ('prompt_wav', dummy_file, 'application/octet-stream'))]
+            
+            res = requests.request("POST", f"{server_url}/generate", data=payload, files=files, stream=True)
+            
+            end = time.perf_counter()
+            logger.info(f"tacotron Time to make POST: {end-start}s")
+
+            if res.status_code != 200:
+                logger.error("Error:%s", res.text)
+                return
+                
+            first = True
+        
+            for chunk in res.iter_content(chunk_size=None): # Read entire response for wav file
+                if first:
+                    end = time.perf_counter()
+                    logger.info(f"tacotron Time to first chunk: {end-start}s")
+                    first = False
+                if chunk and self.state==State.RUNNING:
+                    yield chunk
+        except Exception as e:
+            logger.exception('tacotron')
+        finally:
+            # Close file if opened
+            if reffile and os.path.exists(reffile):
+                try:
+                    files[0][1][1].close()
+                except:
+                    pass
+
+    def stream_tts(self,audio_stream,msg):
+        text,textevent = msg
+        first = True
+        # Tacotron returns a complete WAV file, not streaming chunks
+        audio_data = b''
+        for chunk in audio_stream:
+            if chunk is not None and len(chunk) > 0:
+                audio_data += chunk
+        
+        if len(audio_data) > 0:
+            try:
+                # Read WAV file from bytes
+                byte_stream = BytesIO(audio_data)
+                stream, sample_rate = sf.read(byte_stream)
+                stream = stream.astype(np.float32)
+                
+                # Handle multi-channel audio
+                if stream.ndim > 1:
+                    stream = stream[:, 0]
+                
+                # Resample if needed
+                if sample_rate != self.sample_rate and len(stream) > 0:
+                    stream = resampy.resample(x=stream, sr_orig=sample_rate, sr_new=self.sample_rate)
+                
+                # Send audio in chunks
+                streamlen = stream.shape[0]
+                idx = 0
+                while streamlen >= self.chunk:
+                    eventpoint = None
+                    if first:
+                        eventpoint = {'status':'start','text':text,'msgevent':textevent}
+                        first = False
+                    self.parent.put_audio_frame(stream[idx:idx+self.chunk], eventpoint)
+                    streamlen -= self.chunk
+                    idx += self.chunk
+            except Exception as e:
+                logger.exception('tacotron stream_tts error')
+        
+        eventpoint = {'status':'end','text':text,'msgevent':textevent}
+        self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)
+
+###########################################################################################
 
 class XTTS(BaseTTS):
     def __init__(self, opt, parent):

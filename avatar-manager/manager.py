@@ -5,14 +5,27 @@ import os
 import signal
 import time
 import logging
-from typing import Dict, Optional
+import json
+from typing import Dict, Optional, List
 from datetime import datetime
 import psutil
 
+# Try to import pynvml for GPU memory management
+try:
+    import pynvml
+    pynvml.nvmlInit()
+    NVML_AVAILABLE = True
+except ImportError:
+    NVML_AVAILABLE = False
+    print("Warning: pynvml not available, GPU memory checking disabled")
+except Exception as e:
+    NVML_AVAILABLE = False
+    print(f"Warning: Failed to initialize pynvml: {e}")
+
 from config import (
     MAX_AVATARS, PRIMARY_GPU, BACKUP_GPU, BASE_PORT,
-    AVATAR_CONFIG, LIP_SYNC_PATH, STARTUP_TIMEOUT,
-    LOG_FILE, LOG_LEVEL, CONDA_INIT, CONDA_ENV
+    AVATAR_CONFIG, LIP_SYNC_PATH, AVATAR_DATA_PATH, STARTUP_TIMEOUT,
+    LOG_FILE, LOG_LEVEL, CONDA_INIT, CONDA_ENV, TTS_PORT, TTS_TACOTRON_PORT, get_tts_port_for_model
 )
 
 # 配置日志
@@ -92,6 +105,174 @@ class AvatarManager:
                 return port
         raise Exception("无可用端口")
     
+    def _get_gpu_memory_info(self, gpu_id: int) -> Optional[dict]:
+        """获取GPU显存信息
+        
+        Returns:
+            dict with 'total', 'used', 'free' in MB, or None if unavailable
+        """
+        if not NVML_AVAILABLE:
+            return None
+        
+        try:
+            handle = pynvml.nvmlDeviceGetHandleByIndex(gpu_id)
+            info = pynvml.nvmlDeviceGetMemoryInfo(handle)
+            return {
+                'total': info.total / (1024 ** 2),  # Convert to MB
+                'used': info.used / (1024 ** 2),
+                'free': info.free / (1024 ** 2)
+            }
+        except Exception as e:
+            logger.warning(f"Failed to get GPU {gpu_id} memory info: {e}")
+            return None
+    
+    def _allocate_gpu(self, required_mb: int = 11000) -> int:
+        """自动分配GPU，选择显存最充足的GPU
+        
+        Args:
+            required_mb: 需要的显存（MB），默认11GB（降低阈值以便更好分配）
+        
+        Returns:
+            GPU ID
+        """
+        # 获取所有可用的GPU
+        available_gpus = [self.primary_gpu, self.backup_gpu]
+        
+        if not NVML_AVAILABLE:
+            # 如果无法获取GPU信息，使用简单的轮询策略
+            logger.warning("NVML not available, using simple round-robin GPU allocation")
+            gpu_usage = {}
+            for inst in self.instances.values():
+                gpu_id = inst.gpu_id
+                gpu_usage[gpu_id] = gpu_usage.get(gpu_id, 0) + 1
+            
+            # 选择使用最少的GPU
+            best_gpu = self.primary_gpu
+            min_count = gpu_usage.get(self.primary_gpu, 0)
+            
+            for gpu_id in available_gpus:
+                count = gpu_usage.get(gpu_id, 0)
+                if count < min_count:
+                    min_count = count
+                    best_gpu = gpu_id
+            
+            logger.info(f"Allocated GPU {best_gpu} (round-robin, instances: {gpu_usage})")
+            return best_gpu
+        
+        # 基于显存分配
+        best_gpu = self.primary_gpu
+        max_free_mb = -1
+        candidates_with_enough_mem = []
+        
+        for gpu_id in available_gpus:
+            mem_info = self._get_gpu_memory_info(gpu_id)
+            if mem_info is None:
+                continue
+            
+            free_mb = mem_info['free']
+            used_mb = mem_info['used']
+            total_mb = mem_info['total']
+            
+            logger.debug(f"GPU {gpu_id}: {free_mb:.0f} MB free / {total_mb:.0f} MB total ({used_mb:.0f} MB used)")
+            
+            # 检查是否有足够的显存
+            if free_mb >= required_mb:
+                candidates_with_enough_mem.append((gpu_id, free_mb))
+                if free_mb > max_free_mb:
+                    max_free_mb = free_mb
+                    best_gpu = gpu_id
+        
+        if max_free_mb < 0:
+            # 如果没有GPU有足够的显存，选择显存最多的
+            logger.warning(f"No GPU has {required_mb} MB free, selecting GPU with most free memory")
+            for gpu_id in available_gpus:
+                mem_info = self._get_gpu_memory_info(gpu_id)
+                if mem_info and mem_info['free'] > max_free_mb:
+                    max_free_mb = mem_info['free']
+                    best_gpu = gpu_id
+        else:
+            # 有足够的显存，从候选者中选择显存最多的
+            logger.info(f"Found {len(candidates_with_enough_mem)} GPU(s) with enough memory: {candidates_with_enough_mem}")
+        
+        mem_info = self._get_gpu_memory_info(best_gpu)
+        if mem_info:
+            logger.info(f"Allocated GPU {best_gpu}: {mem_info['free']:.0f} MB free / {mem_info['total']:.0f} MB total")
+        else:
+            logger.info(f"Allocated GPU {best_gpu} (memory info unavailable)")
+        
+        return best_gpu
+    
+    def _normalize_tts_model(self, tts_model: str) -> str:
+        """标准化TTS模型名称
+        
+        支持多种命名格式的统一化：
+        - TacoTron2 -> tacotron
+        - TacoTron -> tacotron
+        - edgeTTS -> edgetts
+        - EdgeTTS -> edgetts
+        - cosyvoice -> cosyvoice
+        - sovits -> sovits
+        """
+        if not tts_model:
+            return 'edgetts'
+        
+        tts_lower = tts_model.lower()
+        
+        # 映射表
+        tts_mapping = {
+            'tacotron2': 'tacotron',
+            'tacotrons': 'tacotron',
+            'edgetts': 'edgetts',
+            'cosyvoice': 'cosyvoice',
+            'cosyvoice2': 'cosyvoice',
+            'sovits': 'sovits',
+            'gpt-sovits': 'sovits',
+        }
+        
+        # 查找匹配
+        for key, value in tts_mapping.items():
+            if key in tts_lower:
+                return value
+        
+        # 默认返回小写版本
+        return tts_lower
+    
+    def _load_avatar_config(self, avatar_name: str) -> Dict:
+        """读取Avatar配置文件
+        
+        Args:
+            avatar_name: Avatar名称（如 test_yongen）
+        
+        Returns:
+            配置字典，如果文件不存在则返回默认配置
+        """
+        config_path = os.path.join(AVATAR_DATA_PATH, avatar_name, 'config.json')
+        default_config = {
+            'tts_model': 'edgeTTS',
+            'timbre': 'Default',
+            'avatar_model': 'musetalk',
+            'transport': 'webrtc',
+            'max_session': 4
+        }
+        
+        if not os.path.exists(config_path):
+            logger.warning(f"Avatar config file not found: {config_path}, using defaults")
+            return default_config
+        
+        try:
+            with open(config_path, 'r', encoding='utf-8') as f:
+                config = json.load(f)
+            
+            # 合并默认配置
+            result = default_config.copy()
+            result.update(config)
+            
+            logger.info(f"Loaded avatar config for {avatar_name}: tts_model={result.get('tts_model')}, timbre={result.get('timbre')}")
+            return result
+        except Exception as e:
+            logger.error(f"Failed to load avatar config from {config_path}: {e}")
+            return default_config
+    
     def _build_command(self, avatar_id: str, port: int, real_avatar_name: str = None) -> str:
         """构建启动命令（使用conda环境）
         
@@ -103,21 +284,140 @@ class AvatarManager:
         # 使用真实Avatar名称，而不是实例ID
         actual_avatar_name = real_avatar_name if real_avatar_name else avatar_id
         
+        # 读取Avatar配置文件
+        avatar_config = self._load_avatar_config(actual_avatar_name)
+        
+        # 获取TTS模型并标准化
+        tts_model = avatar_config.get('tts_model', 'edgeTTS')
+        tts_normalized = self._normalize_tts_model(tts_model)
+        
+        # 根据TTS模型选择正确的端口（使用统一的端口映射函数）
+        tts_port = get_tts_port_for_model(tts_normalized)
+        
         # 构建Python命令参数
         python_args = [
             'app.py',
-            '--transport', AVATAR_CONFIG['transport'],
-            '--model', AVATAR_CONFIG['model'],
+            '--transport', avatar_config.get('transport', AVATAR_CONFIG['transport']),
+            '--model', avatar_config.get('avatar_model', AVATAR_CONFIG['model']).lower(),
             '--avatar_id', actual_avatar_name,  # 使用真实Avatar名称
-            '--max_session', str(AVATAR_CONFIG['max_session']),
+            '--max_session', str(avatar_config.get('max_session', AVATAR_CONFIG['max_session'])),
             '--listenport', str(port),
-            '--tts', AVATAR_CONFIG['tts'],
-            '--TTS_SERVER', AVATAR_CONFIG['tts_server']
+            '--tts', tts_normalized,  # 使用从配置文件读取的TTS模型
+            '--TTS_SERVER', f'http://127.0.0.1:{tts_port}'  # 根据TTS模型选择正确的端口
         ]
+        
+        # 如果配置了timbre，添加到参数中
+        # 对于 EdgeTTS，timbre 必须是有效的语音名称（如 "en-US-BrianNeural"），不能是 "Default"
+        if avatar_config.get('timbre'):
+            timbre = avatar_config['timbre']
+            # 如果是 EdgeTTS 且 timbre 是 "Default"，使用默认语音名称
+            if tts_normalized == 'edgetts' and timbre == 'Default':
+                timbre = 'en-US-BrianNeural'  # EdgeTTS 默认语音
+            python_args.extend(['--REF_FILE', timbre])
+        
+        logger.info(f"Building command for avatar {avatar_id} (real: {actual_avatar_name}): TTS={tts_normalized}")
         
         # 构建完整的bash命令，激活conda环境后执行
         cmd = f"source {CONDA_INIT} && conda activate {CONDA_ENV} && python {' '.join(python_args)}"
         return cmd
+    
+    def _check_and_start_tts_service(self, tts_model: str) -> bool:
+        """检查并启动TTS服务（如果未运行）
+        
+        Args:
+            tts_model: TTS模型名称（标准化后，如 'edgetts', 'tacotron'等）
+        
+        Returns:
+            是否成功（服务已运行或已启动）
+        """
+        # 获取TTS端口
+        tts_port = get_tts_port_for_model(tts_model)
+        
+        # 检查端口是否已被占用（TTS服务是否在运行）
+        try:
+            for conn in psutil.net_connections(kind='inet'):
+                if conn.status == psutil.CONN_LISTEN and conn.laddr.port == tts_port:
+                    logger.info(f"TTS service for {tts_model} is already running on port {tts_port}")
+                    return True
+        except Exception as e:
+            logger.warning(f"Failed to check port {tts_port}: {e}")
+        
+        # TTS服务未运行，需要启动
+        logger.info(f"Starting TTS service for {tts_model} on port {tts_port}")
+        
+        # 读取model_info.json获取TTS服务器配置
+        model_info_path = os.path.join(LIP_SYNC_PATH, '..', 'tts', 'model_info.json')
+        
+        try:
+            with open(model_info_path, 'r', encoding='utf-8') as f:
+                model_infos = json.load(f)
+            
+            # 找到对应的模型配置（需要匹配标准化后的模型名）
+            tts_model_key = None
+            for key in model_infos.keys():
+                if key.lower() == tts_model or key.lower() in tts_model or tts_model in key.lower():
+                    tts_model_key = key
+                    break
+            
+            if not tts_model_key:
+                logger.error(f"No configuration found for TTS model: {tts_model}")
+                return False
+            
+            model_info = model_infos[tts_model_key]
+            
+            # 检查状态
+            if model_info.get('status') != 'active':
+                logger.error(f"TTS model {tts_model_key} is not active")
+                return False
+            
+            # 获取服务器路径和环境
+            server_path = model_info.get('server_path')
+            env_path = model_info.get('env_path', '/workspace/conda/envs/edge')
+            
+            if not server_path or not os.path.exists(server_path):
+                logger.error(f"TTS server path not found: {server_path}")
+                return False
+            
+            # 构建启动命令
+            python_exec = os.path.join(env_path, 'bin', 'python')
+            server_dir = os.path.dirname(server_path)
+            server_file = os.path.basename(server_path)
+            
+            # 启动命令
+            cmd = f"source {CONDA_INIT} && cd {server_dir} && nohup {python_exec} {server_file} --model_name {tts_model_key} --port {tts_port} --use_gpu false > /tmp/tts_{tts_model_key}.log 2>&1 &"
+            
+            logger.debug(f"Starting TTS command: {cmd}")
+            
+            # 启动进程
+            process = subprocess.Popen(
+                cmd,
+                shell=True,
+                executable='/bin/bash',
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE
+            )
+            
+            # 等待服务启动
+            logger.info(f"Waiting for TTS service {tts_model_key} to start on port {tts_port}...")
+            max_wait = 30
+            wait_interval = 1
+            
+            for i in range(max_wait):
+                time.sleep(wait_interval)
+                try:
+                    for conn in psutil.net_connections(kind='inet'):
+                        if conn.status == psutil.CONN_LISTEN and conn.laddr.port == tts_port:
+                            logger.info(f"TTS service {tts_model_key} started successfully on port {tts_port}")
+                            return True
+                except Exception:
+                    pass
+            
+            logger.error(f"TTS service {tts_model_key} failed to start within {max_wait} seconds")
+            return False
+            
+        except Exception as e:
+            logger.error(f"Failed to start TTS service for {tts_model}: {e}")
+            return False
     
     def start(self, avatar_id: str, force_gpu: Optional[int] = None, real_avatar_name: str = None) -> dict:
         """启动Avatar实例
@@ -138,9 +438,24 @@ class AvatarManager:
         if len(self.instances) >= self.max_instances:
             raise Exception(f"已达到最大限制: {self.max_instances}个Avatar")
         
+        # 获取Avatar配置以确定需要的TTS模型
+        actual_avatar_name = real_avatar_name if real_avatar_name else avatar_id
+        avatar_config = self._load_avatar_config(actual_avatar_name)
+        tts_model = avatar_config.get('tts_model', 'edgeTTS')
+        tts_normalized = self._normalize_tts_model(tts_model)
+        
+        # 检查并启动对应的TTS服务（按需启动）
+        if not self._check_and_start_tts_service(tts_normalized):
+            logger.warning(f"Failed to start TTS service for {tts_normalized}, proceeding anyway")
+        
         # 分配资源
         port = self._allocate_port()
-        gpu_id = force_gpu if force_gpu is not None else self.primary_gpu
+        
+        # GPU分配：如果指定了force_gpu则使用，否则自动选择最合适的GPU
+        if force_gpu is not None:
+            gpu_id = force_gpu
+        else:
+            gpu_id = self._allocate_gpu()
         
         # 构建启动命令（传递真实Avatar名称）
         cmd = self._build_command(avatar_id, port, real_avatar_name)

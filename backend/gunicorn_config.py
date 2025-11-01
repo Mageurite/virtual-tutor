@@ -1,60 +1,65 @@
-"""Gunicorn配置文件 - 实现真正的并发"""
+"""Gunicorn Configuration - True Concurrency Support"""
 import multiprocessing
 import os
+import sys
 
-# Worker进程数（根据CPU核心数）
+# Import unified port configuration
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from ports_config import BACKEND_PORT
+
+# Number of worker processes (based on CPU cores)
 workers = int(os.getenv('WORKERS', multiprocessing.cpu_count() * 2 + 1))
 
-# Worker类型
-# - sync: 同步worker（默认，适合CPU密集型）
-# - gevent: 协程worker（适合I/O密集型，需要pip install gevent）
-# - eventlet: 另一种协程实现（需要pip install eventlet）
+# Worker type
+# - sync: synchronous worker (default, suitable for CPU-intensive)
+# - gevent: coroutine worker (suitable for I/O-intensive, requires pip install gevent)
+# - eventlet: another coroutine implementation (requires pip install eventlet)
 worker_class = os.getenv('WORKER_CLASS', 'sync')
 
-# 每个worker的线程数（仅对gthread worker_class有效）
+# Number of threads per worker (only effective for gthread worker_class)
 threads = int(os.getenv('THREADS', 1))
 
-# 每个worker的最大并发连接数（仅对gevent/eventlet有效）
+# Maximum concurrent connections per worker (only effective for gevent/eventlet)
 worker_connections = 1000
 
-# 绑定地址
-bind = '0.0.0.0:8203'
+# Bind address (imported from unified configuration)
+bind = f'0.0.0.0:{BACKEND_PORT}'
 
-# 超时时间（秒）
+# Timeout (seconds)
 timeout = 120
 
-# Keep-alive连接超时
+# Keep-alive connection timeout
 keepalive = 5
 
-# 性能优化
-max_requests = 1000  # 处理N个请求后重启worker（防止内存泄漏）
-max_requests_jitter = 100  # 随机化重启，避免所有worker同时重启
-worker_tmp_dir = '/dev/shm'  # 使用内存文件系统（Linux）
+# Performance optimization
+max_requests = 1000  # Restart worker after processing N requests (prevents memory leaks)
+max_requests_jitter = 100  # Randomize restart to avoid all workers restarting simultaneously
+worker_tmp_dir = '/dev/shm'  # Use in-memory filesystem (Linux)
 
-# 日志配置
+# Logging configuration
 accesslog = 'logs/backend_access.log'
 errorlog = 'logs/backend_error.log'
 loglevel = 'info'
 
-# 预加载应用（可以节省内存，但reload时需要重启所有worker）
+# Preload application (saves memory, but requires restarting all workers on reload)
 preload_app = True
 
-# 优雅关闭超时
+# Graceful shutdown timeout
 graceful_timeout = 30
 
 # Hooks
 def on_starting(server):
-    """服务启动时执行"""
+    """Execute when service starts"""
     print(f" Starting Gunicorn with {workers} {worker_class} workers")
     print(f" Binding to {bind}")
     print(f"  Timeout: {timeout}s")
 
 def worker_int(worker):
-    """Worker被SIGINT中断时"""
+    """When worker is interrupted by SIGINT"""
     print(f"  Worker {worker.pid} received INT signal")
 
 def post_worker_init(worker):
-    """Worker初始化完成后"""
+    """After worker initialization completes"""
     print(f" Worker {worker.pid} initialized")
 
 

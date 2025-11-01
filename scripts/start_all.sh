@@ -1,212 +1,261 @@
 #!/bin/bash
 
-echo "🚀 Starting Virtual Tutor System..."
+echo "Starting Virtual Tutor System..."
 echo "===================================="
 echo ""
 
-# 检查必需的conda环境
+# Project root directory
+PROJECT_ROOT="/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2"
+
+# Read port configuration from ports_config.py
+read_port_config() {
+    python3 -c "
+import sys
+sys.path.insert(0, '${PROJECT_ROOT}')
+from ports_config import (
+    BACKEND_PORT,
+    FRONTEND_PORT,
+    LLM_PORT,
+    RAG_PORT,
+    AVATAR_MANAGER_API_PORT,
+    AVATAR_BASE_PORT,
+    LIVE_SERVER_PORT,
+    TTS_PORT,
+    TTS_TACOTRON_PORT
+)
+print(f'export BACKEND_PORT={BACKEND_PORT}')
+print(f'export FRONTEND_PORT={FRONTEND_PORT}')
+print(f'export LLM_PORT={LLM_PORT}')
+print(f'export RAG_PORT={RAG_PORT}')
+print(f'export AVATAR_MANAGER_API_PORT={AVATAR_MANAGER_API_PORT}')
+print(f'export AVATAR_BASE_PORT={AVATAR_BASE_PORT}')
+print(f'export LIVE_SERVER_PORT={LIVE_SERVER_PORT}')
+print(f'export TTS_PORT={TTS_PORT}')
+print(f'export TTS_TACOTRON_PORT={TTS_TACOTRON_PORT}')
+" 2>/dev/null || {
+        echo "Warning: Unable to read ports_config.py, using default ports"
+        echo "export BACKEND_PORT=8203"
+        echo "export FRONTEND_PORT=3000"
+        echo "export LLM_PORT=8611"
+        echo "export RAG_PORT=8602"
+        echo "export AVATAR_MANAGER_API_PORT=8607"
+        echo "export AVATAR_BASE_PORT=8615"
+        echo "export LIVE_SERVER_PORT=8606"
+        echo "export TTS_PORT=8604"
+        echo "export TTS_TACOTRON_PORT=8605"
+    }
+}
+
+# Load port configuration
+eval "$(read_port_config)"
+
+echo "Port Configuration (read from ports_config.py):"
+echo "   Backend:         ${BACKEND_PORT}"
+echo "   Frontend:        ${FRONTEND_PORT}"
+echo "   LLM:             ${LLM_PORT}"
+echo "   RAG:             ${RAG_PORT}"
+echo "   Avatar Manager:  ${AVATAR_MANAGER_API_PORT}"
+echo "   Avatar Base:     ${AVATAR_BASE_PORT}"
+echo "   Live Server:     ${LIVE_SERVER_PORT}"
+echo "   TTS (Edge):      ${TTS_PORT}"
+echo "   TTS (Tacotron):  ${TTS_TACOTRON_PORT}"
+echo ""
+
+# Check required conda environments
 check_conda_env() {
     local env_name=$1
     if ! conda env list | grep -q "^${env_name} "; then
-        echo "❌ Conda环境 '${env_name}' 不存在"
+        echo "[X] Conda environment '${env_name}' not found"
         return 1
     fi
     return 0
 }
 
-# 项目根目录
-PROJECT_ROOT="/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2"
-
-# 创建日志目录
+# Create log directory
 LOG_DIR="${PROJECT_ROOT}/logs"
 mkdir -p "${LOG_DIR}"
-echo "📁 日志目录: ${LOG_DIR}"
+echo "Log Directory: ${LOG_DIR}"
 echo ""
 
-# 初始化conda
+# Initialize conda
 if [ -f /workspace/conda/etc/profile.d/conda.sh ]; then
     source /workspace/conda/etc/profile.d/conda.sh
 else
-    echo "❌ Conda未找到"
+    echo "[X] Conda not found"
     exit 1
 fi
 
-echo "📋 检查Conda环境..."
+echo "Checking Conda Environments..."
 REQUIRED_ENVS=("bread" "rag" "edge" "avatar")
 for env in "${REQUIRED_ENVS[@]}"; do
     if check_conda_env "$env"; then
-        echo "  ✅ $env"
+        echo "  [OK] $env"
     else
-        echo "  ❌ $env (缺失)"
+        echo "  [X] $env (missing)"
     fi
 done
 echo ""
 
-# 1. 启动Backend服务 (Gunicorn并发模式)
-echo "1️⃣  启动Backend服务 (端口 8203) - Gunicorn并发模式..."
+# 1. Start Backend service (Gunicorn concurrent mode)
+echo "[1] Starting Backend service (port ${BACKEND_PORT}) - Gunicorn concurrent mode..."
 cd "${PROJECT_ROOT}/backend"
 conda activate bread
 export WORKERS=4
 export WORKER_CLASS=gevent
 nohup gunicorn --config gunicorn_config.py "app:create_app()" > "${LOG_DIR}/backend.log" 2>&1 &
 BACKEND_PID=$!
-echo "   ✅ Backend启动中 (PID: $BACKEND_PID)"
-echo "   💡 并发模式: 4个gevent workers，支持高并发"
+echo "   [OK] Backend starting (PID: $BACKEND_PID)"
+echo "   Info: Concurrent mode with 4 gevent workers, supports high concurrency"
 sleep 3
 
-# 2. 启动RAG服务（知识库检索）
-echo "2️⃣  启动RAG服务 (端口 8602)..."
+# 2. Start RAG service (Knowledge base retrieval)
+echo "[2] Starting RAG service (port ${RAG_PORT})..."
 cd "${PROJECT_ROOT}/rag"
 conda activate rag
 nohup python app.py > "${LOG_DIR}/rag.log" 2>&1 &
 RAG_PID=$!
-echo "   ✅ RAG启动中 (PID: $RAG_PID)"
+echo "   [OK] RAG starting (PID: $RAG_PID)"
 sleep 2
 
-# 3. 启动LLM服务（对话生成，使用rag环境）- 优化版 + Gunicorn并发
-echo "3️⃣  启动LLM服务 (端口 8611 - 优化版 + Gunicorn并发)..."
+# 3. Start LLM service (Conversation generation, using rag environment) - Optimized version + Gunicorn concurrent
+echo "[3] Starting LLM service (port ${LLM_PORT} - Optimized version + Gunicorn concurrent)..."
 cd "${PROJECT_ROOT}/llm"
 conda activate rag
 export TAVILY_API_KEY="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"
-export MILVUS_API_BASE_URL="http://localhost:8601"
+export MILVUS_API_BASE_URL="http://localhost:9090"
 export WORKERS=2
 export THREADS=2
 export WORKER_CLASS=sync
-nohup gunicorn --config gunicorn_config.py --workers 2 --threads 2 --worker-class sync --bind 0.0.0.0:8611 "api_interface_optimized:app" > "${LOG_DIR}/llm.log" 2>&1 &
+nohup gunicorn --config gunicorn_config.py --workers 2 --threads 2 --worker-class sync "api_interface_optimized:app" > "${LOG_DIR}/llm.log" 2>&1 &
 LLM_PID=$!
-echo "   ✅ LLM启动中 (PID: $LLM_PID) - 异步降延迟优化版"
-echo "   💡 优化: 并行RAG+分类, 异步安全检查, RAG缓存"
-echo "   💡 并发模式: 2个sync workers，支持多用户并发对话"
+echo "   [OK] LLM starting (PID: $LLM_PID) - Async latency reduction optimized version"
+echo "   Info: Optimizations: Parallel RAG+classification, async safety check, RAG caching"
+echo "   Info: Concurrent mode: 2 sync workers, supports multi-user concurrent conversations"
 sleep 3
 
-# 4. 启动Edge TTS服务（默认TTS，会根据Avatar自动切换）
-echo "4️⃣  启动Edge TTS服务 (端口 8604)..."
-echo "   ℹ️  注意：系统会根据Avatar配置自动切换TTS模型"
-cd "${PROJECT_ROOT}/tts/edge"
-conda activate edge
-nohup python server.py --model_name edgeTTS --port 8604 --use_gpu false > "${LOG_DIR}/edge_tts.log" 2>&1 &
-TTS_PID=$!
-echo "   ✅ Edge TTS启动中 (PID: $TTS_PID)"
-echo "   💡 教师创建Avatar时选择的TTS模型会被自动保存"
-echo "   💡 学生使用Avatar时会自动切换到对应的TTS服务"
-sleep 2
+# 4. TTS services note (on-demand startup)
+echo "[4] TTS Services (On-demand startup)..."
+echo "   Note: TTS services are started automatically by Avatar Manager when needed"
+echo "   Note: Each Avatar can use a different TTS model (Edge TTS, Tacotron, SoViTs, CosyVoice)"
+echo "   Info: Avatar Manager will start the required TTS service automatically when starting an Avatar"
+sleep 1
 
-# 5. 启动Avatar配置管理服务 (旧的live_server)
-echo "5️⃣  启动Avatar配置管理服务 (端口 8606)..."
+# 5. Start Avatar configuration management service (legacy live_server)
+echo "[5] Starting Avatar configuration management service (port ${LIVE_SERVER_PORT})..."
 cd "${PROJECT_ROOT}/lip-sync"
 conda activate avatar
 nohup python live_server.py > "${LOG_DIR}/live_server.log" 2>&1 &
 LIVE_SERVER_PID=$!
-echo "   ✅ Avatar配置服务启动中 (PID: $LIVE_SERVER_PID)"
+echo "   [OK] Avatar configuration service starting (PID: $LIVE_SERVER_PID)"
 sleep 2
 
-# 6. 启动Avatar Manager（多实例并发管理）⭐ 新增
-echo "6️⃣  启动Avatar Manager (端口 8607) - 支持5个Avatar并发 ⭐..."
+# 6. Start Avatar Manager (multi-instance concurrent management)
+echo "[6] Starting Avatar Manager (port ${AVATAR_MANAGER_API_PORT}) - Supports 5 Avatar concurrent instances..."
 cd "${PROJECT_ROOT}/avatar-manager"
 nohup python3 api.py > "${LOG_DIR}/avatar_manager.log" 2>&1 &
 AVATAR_MGR_PID=$!
-echo "   ✅ Avatar Manager启动中 (PID: $AVATAR_MGR_PID)"
-echo "   💡 支持5个Avatar实例同时运行（端口8615-8619）"
-echo "   💡 自动GPU资源管理，每个用户独立Avatar"
-echo "   💡 API地址: http://localhost:8607"
+echo "   [OK] Avatar Manager starting (PID: $AVATAR_MGR_PID)"
+echo "   Info: Supports 5 Avatar instances running simultaneously (ports ${AVATAR_BASE_PORT}-$((AVATAR_BASE_PORT+4)))"
+echo "   Info: Automatic GPU resource management, each user has independent Avatar"
+echo "   Info: API address: http://localhost:${AVATAR_MANAGER_API_PORT}"
 sleep 2
 
-# 7. Lip-sync服务说明（不再直接启动）
-echo "7️⃣  Lip-sync Avatar实例..."
-echo "   ℹ️  Avatar实例由Avatar Manager按需启动"
-echo "   ℹ️  每个用户连接时自动创建独立的Avatar实例"
-echo "   💡 手动测试: cd avatar-manager && python3 test_manager.py start test_yongen"
+# 7. Lip-sync service note (no longer directly started)
+echo "[7] Lip-sync Avatar instances..."
+echo "   Note: Avatar instances are started on-demand by Avatar Manager"
+echo "   Note: Independent Avatar instance is automatically created for each user connection"
+echo "   Info: Manual testing: cd avatar-manager && python3 test_manager.py start test_yongen"
 sleep 1
 
-# 8. 启动Frontend
-echo "8️⃣  启动Frontend (端口 3000)..."
+# 8. Start Frontend
+echo "[8] Starting Frontend (port ${FRONTEND_PORT})..."
 cd "${PROJECT_ROOT}/frontend"
 nohup npm start > "${LOG_DIR}/frontend.log" 2>&1 &
 FRONTEND_PID=$!
-echo "   ✅ Frontend启动中 (PID: $FRONTEND_PID)"
+echo "   [OK] Frontend starting (PID: $FRONTEND_PID)"
 
 echo ""
 echo "===================================="
-echo "⏳ 等待服务启动..."
+echo "Waiting for services to start..."
 sleep 5
 
 echo ""
-echo "📊 检查服务状态..."
+echo "Checking Service Status..."
 echo ""
 
-# 检查端口
+# Check port
 check_port() {
     local port=$1
     local name=$2
     if lsof -i :$port > /dev/null 2>&1; then
-        echo "  ✅ $name (端口 $port)"
+        echo "  [OK] $name (port $port)"
         return 0
     else
-        echo "  ❌ $name (端口 $port) - 未运行"
+        echo "  [X] $name (port $port) - Not running"
         return 1
     fi
 }
 
-check_port 8203 "Backend (Gunicorn并发)"
-check_port 8602 "RAG"
-check_port 8611 "LLM (Gunicorn并发)"
-check_port 8604 "Edge TTS"
-check_port 8606 "Avatar配置服务"
-check_port 8607 "Avatar Manager (多实例并发) ⭐"
-echo "  ⏭️  Avatar实例 (端口 8615-8619) - 按需自动启动"
-check_port 3000 "Frontend"
+check_port ${BACKEND_PORT} "Backend (Gunicorn concurrent)"
+check_port ${RAG_PORT} "RAG"
+check_port ${LLM_PORT} "LLM (Gunicorn concurrent)"
+check_port ${TTS_PORT} "Edge TTS"
+check_port ${LIVE_SERVER_PORT} "Avatar Config Service"
+check_port ${AVATAR_MANAGER_API_PORT} "Avatar Manager (multi-instance concurrent)"
+echo "  [SKIP] Avatar instances (ports ${AVATAR_BASE_PORT}-$((AVATAR_BASE_PORT+4))) - Auto-start on demand"
+check_port ${FRONTEND_PORT} "Frontend"
 
 echo ""
 echo "===================================="
-echo "🌐 服务访问地址："
-echo "  Frontend:         http://localhost:3000"
-echo "  Backend:          http://localhost:8203  (Gunicorn并发✅)"
-echo "  LLM:              http://localhost:8611  (Gunicorn并发✅)"
-echo "  Avatar Manager:   http://localhost:8607  (5个Avatar并发✅)"
-echo "  Avatar配置:       http://localhost:8606"
+echo "Service Access URLs:"
+echo "  Frontend:         http://localhost:${FRONTEND_PORT}"
+echo "  Backend:          http://localhost:${BACKEND_PORT}  (Gunicorn concurrent [OK])"
+echo "  LLM:              http://localhost:${LLM_PORT}  (Gunicorn concurrent [OK])"
+echo "  Avatar Manager:   http://localhost:${AVATAR_MANAGER_API_PORT}  (5 Avatar concurrent [OK])"
+echo "  Avatar Config:    http://localhost:${LIVE_SERVER_PORT}"
 echo "===================================="
 echo ""
-echo "🎉 新功能：真正的并发支持！"
-echo "  ✅ Backend:  4个gevent workers，支持1000+ QPS"
-echo "  ✅ LLM:      2个sync workers，多用户同时对话"
-echo "  ✅ Avatar:   5个独立实例，每个用户独立Avatar"
+echo "New Feature: Real Concurrency Support!"
+echo "  [OK] Backend:  4 gevent workers, supports 1000+ QPS"
+echo "  [OK] LLM:      2 sync workers, multi-user simultaneous conversations"
+echo "  [OK] Avatar:   5 independent instances, each user has independent Avatar"
 echo ""
-echo "🚀 Avatar并发管理（新）："
-echo "  方法1: 使用Avatar Manager API (推荐)"
-echo "    # 启动Avatar"
-echo "    curl -X POST http://localhost:8607/avatar/start \\"
+echo "Avatar Concurrent Management (New):"
+echo "  Method 1: Use Avatar Manager API (Recommended)"
+echo "    # Start Avatar"
+echo "    curl -X POST http://localhost:${AVATAR_MANAGER_API_PORT}/avatar/start \\"
 echo "      -H 'Content-Type: application/json' \\"
 echo "      -d '{\"avatar_id\": \"test_yongen\"}'"
 echo ""
-echo "    # 查看状态"
-echo "    curl http://localhost:8607/status | python3 -m json.tool"
+echo "    # Check status"
+echo "    curl http://localhost:${AVATAR_MANAGER_API_PORT}/status | python3 -m json.tool"
 echo ""
-echo "    # 查看所有Avatar"
-echo "    curl http://localhost:8607/avatar/list | python3 -m json.tool"
+echo "    # List all Avatars"
+echo "    curl http://localhost:${AVATAR_MANAGER_API_PORT}/avatar/list | python3 -m json.tool"
 echo ""
-echo "  方法2: 使用测试脚本"
+echo "  Method 2: Use test script"
 echo "    cd avatar-manager"
 echo "    python3 test_manager.py start test_yongen"
 echo "    python3 test_manager.py status"
 echo ""
-echo "  方法3: 运行并发演示"
+echo "  Method 3: Run concurrent demo"
 echo "    cd avatar-manager"
 echo "    python3 demo_concurrent.py"
 echo ""
-echo "📊 系统容量："
-echo "  • 最多支持5个Avatar同时运行"
-echo "  • 每个Avatar独立端口 (8615-8619)"
-echo "  • 每个用户使用独立的Avatar实例"
-echo "  • GPU资源自动管理，互不干扰"
+echo "System Capacity:"
+echo "  - Supports up to 5 Avatar instances running simultaneously"
+echo "  - Each Avatar has independent port (${AVATAR_BASE_PORT}-$((AVATAR_BASE_PORT+4)))"
+echo "  - Each user uses independent Avatar instance"
+echo "  - Automatic GPU resource management, no interference"
 echo ""
-echo "💡 与旧系统的区别："
-echo "  ❌ 旧方式: 单个Avatar，所有用户共享，会相互冲突"
-echo "  ✅ 新方式: 多个Avatar，每个用户独立，真正并发"
+echo "Difference from old system:"
+echo "  [X] Old way: Single Avatar, all users share, conflicts occur"
+echo "  [OK] New way: Multiple Avatars, each user independent, true concurrency"
 echo ""
-echo "📝 查看日志："
-echo "  所有日志位置: ${LOG_DIR}/"
+echo "View Logs:"
+echo "  All logs location: ${LOG_DIR}/"
 echo ""
-echo "  核心服务日志:"
+echo "  Core service logs:"
 echo "    tail -f ${LOG_DIR}/backend.log          # Backend (Gunicorn)"
 echo "    tail -f ${LOG_DIR}/llm.log              # LLM (Gunicorn)"
 echo "    tail -f ${LOG_DIR}/avatar_manager.log   # Avatar Manager"
@@ -215,26 +264,26 @@ echo "    tail -f ${LOG_DIR}/edge_tts.log"
 echo "    tail -f ${LOG_DIR}/live_server.log"
 echo "    tail -f ${LOG_DIR}/frontend.log"
 echo ""
-echo "  Avatar Manager详细日志:"
+echo "  Avatar Manager detailed logs:"
 echo "    tail -f avatar-manager/logs/avatar_manager.log"
 echo ""
-echo "  查看所有日志:"
+echo "  View all logs:"
 echo "    tail -f ${LOG_DIR}/*.log"
 echo ""
-echo "  清理日志:"
+echo "  Clean logs:"
 echo "    rm ${LOG_DIR}/*.log"
 echo "    rm avatar-manager/logs/*.log"
 echo ""
-echo "🧪 测试并发功能："
-echo "  # Backend并发测试"
+echo "Test Concurrency Features:"
+echo "  # Backend concurrency test"
 echo "  cd backend && python3 test_concurrency.py"
 echo ""
-echo "  # Avatar并发演示"
+echo "  # Avatar concurrency demo"
 echo "  cd avatar-manager && python3 demo_concurrent.py"
 echo ""
-echo "🛑 停止所有服务："
+echo "Stop All Services:"
 echo "  ./stop_all.sh"
 echo ""
-echo "✅ 所有服务启动完成！"
+echo "All services started successfully!"
 echo ""
 

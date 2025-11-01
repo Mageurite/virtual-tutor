@@ -5,6 +5,10 @@ pkg_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if pkg_root not in sys.path:
     sys.path.insert(0, pkg_root)
 
+# 导入统一端口配置
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from ports_config import RAG_PORT
+
 from flask import Flask,request,jsonify
 from pymilvus import Collection
 from rag.kb_manager import KnowledgeBaseManager
@@ -346,6 +350,6 @@ def list_public_files():
 if __name__ == '__main__':
     app.run(
         host='0.0.0.0',
-        port=8602,
+        port=RAG_PORT,  # 使用统一配置的端口
         use_reloader=False
     )

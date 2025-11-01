@@ -38,7 +38,7 @@ from av import AudioFrame, VideoFrame
 import av
 from fractions import Fraction
 
-from ttsreal import EdgeTTS,SovitsTTS,XTTS,CosyVoiceTTS,FishTTS,TencentTTS
+from ttsreal import EdgeTTS,SovitsTTS,XTTS,CosyVoiceTTS,FishTTS,TencentTTS,TacotronTTS
 from logger import logger
 
 from tqdm import tqdm
@@ -86,6 +86,11 @@ class BaseReal:
             self.tts = FishTTS(opt,self)
         elif opt.tts == "tencent":
             self.tts = TencentTTS(opt,self)
+        elif opt.tts == "tacotron":
+            self.tts = TacotronTTS(opt,self)
+        else:
+            logger.warning(f"Unknown TTS type: {opt.tts}, defaulting to EdgeTTS")
+            self.tts = EdgeTTS(opt,self)
         
         self.speaking = False
 

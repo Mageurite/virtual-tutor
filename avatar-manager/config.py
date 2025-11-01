@@ -1,13 +1,19 @@
 """Avatar Manager 配置文件"""
 
+import sys
+import os
+# 添加项目根目录到路径，以便导入统一端口配置
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from ports_config import AVATAR_BASE_PORT, AVATAR_MANAGER_API_PORT, TTS_PORT, TTS_TACOTRON_PORT, get_tts_port_for_model
+
 # Avatar管理配置
 MAX_AVATARS = 5  # 最大Avatar数量
 PRIMARY_GPU = 1  # 主要使用的GPU（0或1）- 改用GPU 1，因为GPU 0被LLM占用
 BACKUP_GPU = 0   # 备用GPU
 
-# 端口配置
-BASE_PORT = 8615  # Avatar起始端口
-API_PORT = 8607   # Manager API端口
+# 端口配置（从统一配置导入）
+BASE_PORT = AVATAR_BASE_PORT  # Avatar起始端口
+API_PORT = AVATAR_MANAGER_API_PORT   # Manager API端口
 
 # Avatar启动配置
 AVATAR_CONFIG = {
@@ -15,12 +21,13 @@ AVATAR_CONFIG = {
     'model': 'musetalk',
     'max_session': 4,  # 每个Avatar支持4个并发连接
     'tts': 'edgetts',  # 改用edgetts（全小写，无需GPU，稳定可靠）
-    'tts_server': 'http://127.0.0.1:8604'
+    'tts_server': f'http://127.0.0.1:{TTS_PORT}'  # 使用统一配置的TTS端口
 }
 
 # 路径配置
-LIP_SYNC_PATH = '../lip-sync'
-AVATAR_DATA_PATH = '../lip-sync/data/avatars'
+# 使用绝对路径以确保在不同工作目录下都能找到配置
+LIP_SYNC_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '../lip-sync'))
+AVATAR_DATA_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '../lip-sync/data/avatars'))
 
 # Conda环境配置
 CONDA_INIT = '/workspace/conda/etc/profile.d/conda.sh'

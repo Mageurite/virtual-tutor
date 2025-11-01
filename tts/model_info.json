@@ -4,7 +4,7 @@
     "clone": true,
     "license": "MIT",
     "env_path": "/workspace/conda/envs/edge",
-    "server_path": "/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/tts/cosyvoice2/CosyVoice/server.py",
+    "server_path": "/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/tts/cosyvoice/CosyVoice/server.py",
     "status": "active",
     "timbres": [],
     "cur_timbre": ""
@@ -45,7 +45,7 @@
     "clone": false,
     "license": "MIT",
     "env_path": "/workspace/conda/envs/edge",
-    "server_path": "/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/tts/taco/taco_server.py",
+    "server_path": "/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/tts/taco/server.py",
     "status": "active",
     "timbres": [
       "Default",
@@ -61,7 +61,7 @@
     "clone": true,
     "license": "MIT",
     "env_path": "/workspace/conda/envs/edge",
-    "server_path": "/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/tts/sovits/GPT-SoVITS/so_server.py",
+    "server_path": "/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/tts/sovits/GPT-SoVITS/server.py",
     "status": "active",
     "timbres": [
       "The course name COMP9331 is simply compained 3331."

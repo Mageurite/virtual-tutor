@@ -56,3 +56,17 @@ llm/checkpoints.db
 *.pth
 *.onnx
 *.zip
+
+# Documentation files
+*.md
+!README.md
+
+# Temporary files
+temp_out.wav
+*.lock
+
+# Database files
+*.db
+
+# Environment files
+.env

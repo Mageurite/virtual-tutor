@@ -1,46 +1,51 @@
-"""Gunicorn配置文件 - LLM服务并发支持"""
+"""Gunicorn Configuration - LLM Service Concurrency Support"""
 import multiprocessing
 import os
+import sys
 
-# Worker进程数
-# LLM服务比较占资源，worker不要太多
-workers = int(os.getenv('WORKERS', 2))  # 默认2个worker
+# Import unified port configuration
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from ports_config import LLM_PORT
 
-# Worker类型
-# 使用sync而不是gevent，因为LLM处理是CPU密集型
+# Number of workers
+# LLM service is resource-intensive, don't use too many workers
+workers = int(os.getenv('WORKERS', 2))  # Default 2 workers
+
+# Worker type
+# Use sync instead of gevent because LLM processing is CPU-intensive
 worker_class = os.getenv('WORKER_CLASS', 'sync')
 
-# 线程数（每个worker）
-threads = int(os.getenv('THREADS', 2))  # 每个worker 2个线程
+# Number of threads (per worker)
+threads = int(os.getenv('THREADS', 2))  # 2 threads per worker
 
-# 绑定地址
-bind = '0.0.0.0:8611'
+# Bind address (imported from unified configuration)
+bind = f'0.0.0.0:{LLM_PORT}'
 
-# 超时时间（LLM响应较慢，需要长超时）
-timeout = 180  # 3分钟
+# Timeout (LLM responses are slow, need long timeout)
+timeout = 180  # 3 minutes
 
 # Keep-alive
 keepalive = 5
 
-# 性能优化
-max_requests = 100  # LLM服务处理100个请求后重启worker
+# Performance optimization
+max_requests = 100  # LLM service restarts worker after processing 100 requests
 max_requests_jitter = 20
 worker_tmp_dir = '/dev/shm'
 
-# 日志
+# Logs
 accesslog = 'logs/llm_access.log'
 errorlog = 'logs/llm_error.log'
 loglevel = 'info'
 
-# 预加载应用（共享模型内存）
+# Preload application (share model memory)
 preload_app = True
 
-# 优雅关闭超时
+# Graceful shutdown timeout
 graceful_timeout = 60
 
 # Hooks
 def on_starting(server):
-    """服务启动时执行"""
+    """Execute when service starts"""
     print(f"\n Starting LLM Service with Gunicorn")
     print(f"   Workers: {workers} ({worker_class})")
     print(f"   Threads per worker: {threads}")
@@ -48,11 +53,11 @@ def on_starting(server):
     print(f"   Timeout: {timeout}s\n")
 
 def post_worker_init(worker):
-    """Worker初始化完成后"""
+    """After worker initialization completes"""
     print(f" Worker {worker.pid} initialized")
 
 def worker_exit(server, worker):
-    """Worker退出时"""
+    """When worker exits"""
     print(f"  Worker {worker.pid} exiting")
 
 
