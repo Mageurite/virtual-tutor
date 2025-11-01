@@ -5,8 +5,13 @@ from models.user import User
 from services.http_client import http_client
 from services.avatar_session_manager import get_avatar_session_manager
 import os
+import sys
 import json
 import logging
+
+# 导入统一端口配置
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+from ports_config import AVATAR_BASE_PORT, AVATAR_MANAGER_API_PORT, LIVE_SERVER_PORT, get_avatar_manager_url, get_live_server_url
 
 # Blueprint for avatar-related routes
 avatar_bp = Blueprint("avatar", __name__)
@@ -18,7 +23,7 @@ logger = logging.getLogger(__name__)
 def webrtc_proxy(path):
     """Proxy WebRTC requests to user's avatar port (supports concurrent users)"""
     # 尝试获取用户信息来确定端口
-    port = 8615  # 默认端口
+    port = AVATAR_BASE_PORT  # 使用统一配置的默认端口
     
     try:
         current_user_email = get_jwt_identity()
@@ -84,8 +89,9 @@ def fetch_avatars():
     user = User.query.filter_by(email=current_user_email).first()
 
     try:
+        live_server_url = get_live_server_url()
         response = http_client.get(
-            "http://localhost:8606/avatar/get_avatars", 
+            f"{live_server_url}/avatar/get_avatars", 
             timeout=10.0
         )
         data = response.json()
@@ -133,8 +139,9 @@ def forward_avatar_preview():
         return jsonify(msg="Missing avatar_name in form-data"), 400
 
     try:
+        live_server_url = get_live_server_url()
         response = http_client.post(
-            "http://localhost:8606/avatar/preview",
+            f"{live_server_url}/avatar/preview",
             data={"avatar_name": avatar_name},
             timeout=10.0
         )
@@ -184,8 +191,9 @@ def add_avatar():
         files["prompt_voice"] = (prompt_voice.filename, prompt_voice.stream.read(), prompt_voice.mimetype)
 
     try:
+        live_server_url = get_live_server_url()
         response = http_client.post(
-            "http://localhost:8606/avatar/add",
+            f"{live_server_url}/avatar/add",
             data=data,
             files=files,
             timeout=900.0  # 15分钟超时，创建avatar需要较长时间
@@ -264,8 +272,9 @@ def forward_delete_avatar():
         return jsonify(msg="Missing 'name' in form-data"), 400
 
     try:
+        live_server_url = get_live_server_url()
         response = http_client.post(
-            "http://localhost:8606/avatar/delete",
+            f"{live_server_url}/avatar/delete",
             data={"name": avatar_name},
             timeout=10.0
         )
@@ -314,8 +323,9 @@ def forward_start_avatar():
         if old_avatar_name != avatar_name and old_avatar_id:
             try:
                 logger.info(f" User {user.id} switching from {old_avatar_name} to {avatar_name}, stopping old instance {old_avatar_id}...")
+                avatar_manager_url = get_avatar_manager_url()
                 stop_response = http_client.post(
-                    "http://localhost:8607/avatar/stop",
+                    f"{avatar_manager_url}/avatar/stop",
                     json={"avatar_id": old_avatar_id},  # 停止用户专属实例
                     headers={"Content-Type": "application/json"},
                     timeout=10.0
@@ -328,8 +338,9 @@ def forward_start_avatar():
     try:
         # 调用Avatar Manager启动用户专属的Avatar实例
         # instance_id用于管理，avatar_name是真实Avatar名称
+        avatar_manager_url = get_avatar_manager_url()
         response = http_client.post(
-            "http://localhost:8607/avatar/start",
+            f"{avatar_manager_url}/avatar/start",
             json={
                 "avatar_id": user_avatar_id,     # 实例ID（用于管理）：g_user_1
                 "avatar_name": avatar_name       # 真实Avatar名称：g

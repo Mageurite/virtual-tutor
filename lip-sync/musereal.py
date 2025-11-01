@@ -53,10 +53,15 @@ def load_model():
     audio_processor,vae, unet, pe = load_all_model()
     device = torch.device("cuda" if torch.cuda.is_available() else ("mps" if (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()) else "cpu"))
     timesteps = torch.tensor([0], device=device)
+    
+    # Convert models to half precision (float16) to reduce memory usage
+    # Note: Whisper model cannot be converted to half() due to LayerNorm incompatibility
     pe = pe.half()
     vae.vae = vae.vae.half()
-    #vae.vae.share_memory()
     unet.model = unet.model.half()
+    # Whisper model stays in float32 for compatibility
+    
+    #vae.vae.share_memory()
     #unet.model.share_memory()
     return vae, unet, pe, timesteps, audio_processor
 

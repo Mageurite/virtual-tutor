@@ -22,7 +22,8 @@ const defaultAiModels = [
 ];
 
 // WebRTC Video Avatar Component (Square, with connection button in bottom right)
-const VideoAvatar = React.forwardRef(({ style, switchingAvatar, initialLoading }, ref) => {
+// ⚠️ 暂时移除initialLoading参数
+const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoading */ }, ref) => {
     const videoRef = useRef(null);
     const pcRef = useRef(null);
     const [connected, setConnected] = useState(false);
@@ -216,7 +217,8 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar, initialLoading }
             />
             
             {/* Avatar switching/loading overlay */}
-            {(switchingAvatar || initialLoading) && (
+            {/* ⚠️ 暂时注释掉initialLoading提示 */}
+            {(switchingAvatar /* || initialLoading */) && (
                 <div style={{
                     position: 'absolute',
                     top: 0,
@@ -242,21 +244,13 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar, initialLoading }
                         animation: 'spin 1s linear infinite',
                         marginBottom: 16
                     }}></div>
-                    <div>{initialLoading ? 'Initializing Avatar...' : 'Switching Avatar...'}</div>
+                    <div>Switching Avatar...</div>
                     <div style={{ fontSize: 12, color: '#ffffffaa', marginTop: 8, textAlign: 'center', lineHeight: '1.6' }}>
-                        {initialLoading ? (
-                            <>
-                                Loading default avatar service<br/>
-                                This may take 5-10 seconds, please wait<br/>
-                                You can switch to another avatar anytime
-                            </>
-                        ) : (
-                            <>
-                                Stopping old service and starting new service<br/>
-                                This may take 5-10 seconds, please wait<br/>
-                                Video will automatically reconnect when complete
-                            </>
-                        )}
+                        <>
+                            Stopping old service and starting new service<br/>
+                            This may take 5-10 seconds, please wait<br/>
+                            Video will automatically reconnect when complete
+                        </>
                     </div>
                 </div>
             )}
@@ -299,8 +293,47 @@ function HomeChatList({ themeStyles }) {
     const [availableAvatars, setAvailableAvatars] = useState([]);
     const [loadingAvatars, setLoadingAvatars] = useState(false);
     const [switchingModel, setSwitchingModel] = useState(false);
-    const [initialLoading, setInitialLoading] = useState(true); // 初始加载状态
+    // const [initialLoading, setInitialLoading] = useState(true); // 初始加载状态 - 暂时注释掉
     const videoAvatarRef = useRef(null);
+    const switchingCountRef = useRef(0); // 跟踪并发切换操作的数量
+    const switchDebounceTimerRef = useRef(null); // 防抖定时器
+    const pendingModelRef = useRef(null); // 待切换的模型ID
+
+    // 检查 WebRTC 服务是否就绪
+    const checkWebRTCHealth = async () => {
+        const webrtcUrl = getWebRTCUrl();
+        try {
+            const response = await fetch(`${webrtcUrl}/health`, {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`
+                }
+            });
+            return response.ok;
+        } catch (error) {
+            console.log('WebRTC health check failed:', error);
+            return false;
+        }
+    };
+
+    // 等待 Avatar 服务就绪（轮询检查）
+    const waitForAvatarReady = async (maxWaitTime = 30000, checkInterval = 1000) => {
+        const startTime = Date.now();
+        console.log('Waiting for avatar service to be ready...');
+        
+        while (Date.now() - startTime < maxWaitTime) {
+            const isReady = await checkWebRTCHealth();
+            if (isReady) {
+                console.log(`✅ Avatar service is ready! (took ${Date.now() - startTime}ms)`);
+                return true;
+            }
+            console.log(`Avatar service not ready yet, waiting ${checkInterval}ms...`);
+            await new Promise(resolve => setTimeout(resolve, checkInterval));
+        }
+        
+        console.warn(`⚠️ Avatar service health check timeout after ${maxWaitTime}ms`);
+        return false;
+    };
 
     // 获取可用Avatar列表
     const fetchAvailableAvatars = async () => {
@@ -328,28 +361,40 @@ function HomeChatList({ themeStyles }) {
 
                 setAvailableAvatars(avatarList);
 
-                // 设置默认选中的模型并自动启动
+                // 设置默认选中的模型（暂时不自动启动）
                 if (avatarList.length > 0 && !selectedModel) {
                     const defaultAvatarId = avatarList[0].id;
                     setSelectedModel(defaultAvatarId);
-                    // 自动启动默认avatar - 已注释以节省GPU内存
-                    // adminService.startAvatar(defaultAvatarId).then(result => {
-                    //     if (result.success) {
-                    //         console.log(`Auto-started default avatar: ${defaultAvatarId}`);
-                    //     } else {
-                    //         console.warn(`Failed to auto-start avatar: ${result.message}`);
+                    
+                    // ⚠️ 暂时注释掉自动启动默认avatar的逻辑
+                    // // 自动启动默认avatar，并等待其就绪
+                    // (async () => {
+                    //     try {
+                    //         console.log(`Auto-starting default avatar: ${defaultAvatarId}`);
+                    //         const result = await adminService.startAvatar(defaultAvatarId);
+                    //         if (result.success) {
+                    //             console.log(`Default avatar start request accepted, waiting for it to be ready...`);
+                    //             // ⭐ 等待服务真正就绪
+                    //             const isReady = await waitForAvatarReady(30000, 1000);
+                    //             if (isReady) {
+                    //                 console.log(`✅ Default avatar is fully loaded and ready!`);
+                    //             } else {
+                    //                 console.warn(`⚠️ Default avatar did not become ready within timeout`);
+                    //             }
+                    //         } else {
+                    //             console.warn(`Failed to auto-start avatar: ${result.message}`);
+                    //         }
+                    //     } catch (error) {
+                    //         console.error(`Error auto-starting avatar:`, error);
+                    //     } finally {
+                    //         // 无论成功或失败，都结束初始加载状态
+                    //         setInitialLoading(false);
                     //     }
-                    // }).catch(error => {
-                    //     console.error(`Error auto-starting avatar:`, error);
-                    // }).finally(() => {
-                    //     // 无论成功或失败，都结束初始加载状态
-                    //     setInitialLoading(false);
-                    // });
-                    console.log(`Selected default avatar: ${defaultAvatarId} (auto-start disabled to save GPU memory)`);
-                    setInitialLoading(false);
-                } else {
-                    setInitialLoading(false);
+                    // })();
                 }
+                // else {
+                //     setInitialLoading(false);
+                // }
             } else {
                 console.warn('Failed to fetch available avatars:', result.message);
                 // 使用默认模型
@@ -357,7 +402,7 @@ function HomeChatList({ themeStyles }) {
                 if (!selectedModel) {
                     setSelectedModel(defaultAiModels[0].id);
                 }
-                setInitialLoading(false);
+                // setInitialLoading(false); // 暂时注释掉
             }
         } catch (error) {
             console.error('Error fetching available avatars:', error);
@@ -366,25 +411,21 @@ function HomeChatList({ themeStyles }) {
             if (!selectedModel) {
                 setSelectedModel(defaultAiModels[0].id);
             }
-            setInitialLoading(false);
+            // setInitialLoading(false); // 暂时注释掉
         } finally {
             setLoadingAvatars(false);
         }
     };
 
-    // 切换Avatar模型
-    const handleModelSwitch = async (modelId) => {
-        if (modelId === selectedModel) return;
-
-        // 如果正在初始加载，取消初始加载状态（用户主动切换）
-        if (initialLoading) {
-            setInitialLoading(false);
-        }
-
+    // 实际执行Avatar切换的内部函数
+    const executeModelSwitch = async (modelId) => {
         // 记录是否之前已连接
         const wasConnected = videoAvatarRef.current && videoAvatarRef.current.isConnected();
 
+        // 增加切换计数
+        switchingCountRef.current += 1;
         setSwitchingModel(true);
+        
         try {
             // 在切换avatar前，先断开当前的WebRTC连接
             if (wasConnected) {
@@ -394,21 +435,33 @@ function HomeChatList({ themeStyles }) {
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
 
+            console.log(`Starting avatar switch to: ${modelId}`);
             const result = await adminService.startAvatar(modelId);
+            
             if (result.success) {
                 setSelectedModel(modelId);
-                console.log(`Successfully switched to avatar: ${modelId}`);
+                console.log(`Avatar start request accepted: ${modelId}`);
                 
-                // 如果之前已连接，等待更长时间后自动重新连接
-                // 增加等待时间以确保新的 WebRTC 服务完全启动
-                if (wasConnected) {
-                    console.log('Avatar switched successfully. Waiting 5 seconds before auto-reconnecting...');
-                    setTimeout(() => {
-                        if (videoAvatarRef.current) {
-                            console.log('Auto-reconnecting to new avatar...');
-                            videoAvatarRef.current.startConnection();
-                        }
-                    }, 5000); // 从3秒增加到5秒
+                // ⭐ 等待 Avatar 服务真正就绪后再关闭loading状态
+                console.log('Waiting for avatar service to be fully ready...');
+                const isReady = await waitForAvatarReady(30000, 1000);
+                
+                if (isReady) {
+                    console.log('✅ Avatar is fully loaded and ready!');
+                    
+                    // 如果之前已连接，自动重新连接
+                    if (wasConnected) {
+                        console.log('Auto-reconnecting to new avatar...');
+                        // 给一点时间确保服务完全稳定
+                        setTimeout(() => {
+                            if (videoAvatarRef.current) {
+                                videoAvatarRef.current.startConnection();
+                            }
+                        }, 1000);
+                    }
+                } else {
+                    console.warn('⚠️ Avatar service did not become ready within timeout, but continuing...');
+                    // 即使超时也允许用户尝试连接
                 }
             } else {
                 console.error('Failed to switch avatar:', result.message);
@@ -418,13 +471,64 @@ function HomeChatList({ themeStyles }) {
             console.error('Error switching avatar:', error);
             alert(`Error switching avatar: ${error.message}`);
         } finally {
-            setSwitchingModel(false);
+            // 减少切换计数，只有当计数归零时才隐藏加载提示
+            switchingCountRef.current -= 1;
+            if (switchingCountRef.current <= 0) {
+                switchingCountRef.current = 0; // 确保不会变成负数
+                setSwitchingModel(false);
+            }
         }
+    };
+
+    // 切换Avatar模型（带防抖）
+    const handleModelSwitch = (modelId) => {
+        if (modelId === selectedModel) return;
+
+        // ⚠️ 暂时注释掉初始加载相关逻辑
+        // // 如果正在初始加载，取消初始加载状态（用户主动切换）
+        // if (initialLoading) {
+        //     setInitialLoading(false);
+        // }
+
+        // 保存待切换的模型ID
+        pendingModelRef.current = modelId;
+
+        // 立即显示加载状态
+        if (!switchingModel) {
+            setSwitchingModel(true);
+        }
+
+        // 清除之前的防抖定时器
+        if (switchDebounceTimerRef.current) {
+            clearTimeout(switchDebounceTimerRef.current);
+        }
+
+        // 设置新的防抖定时器（800ms）
+        switchDebounceTimerRef.current = setTimeout(() => {
+            const targetModelId = pendingModelRef.current;
+            if (targetModelId && targetModelId !== selectedModel) {
+                console.log(`Debounced switch to: ${targetModelId}`);
+                executeModelSwitch(targetModelId);
+            } else {
+                // 如果最终选择的模型和当前相同，取消加载状态
+                setSwitchingModel(false);
+            }
+            switchDebounceTimerRef.current = null;
+        }, 800);
     };
 
     // 组件加载时获取Avatar列表
     useEffect(() => {
         fetchAvailableAvatars();
+    }, []);
+
+    // 组件卸载时清理防抖定时器
+    useEffect(() => {
+        return () => {
+            if (switchDebounceTimerRef.current) {
+                clearTimeout(switchDebounceTimerRef.current);
+            }
+        };
     }, []);
 
     return (
@@ -533,7 +637,8 @@ function HomeChatList({ themeStyles }) {
                 minHeight: 0,
                 minWidth: 0
             }}>
-                <VideoAvatar ref={videoAvatarRef} switchingAvatar={switchingModel} initialLoading={initialLoading} />
+                {/* ⚠️ 暂时移除initialLoading prop */}
+                <VideoAvatar ref={videoAvatarRef} switchingAvatar={switchingModel} /* initialLoading={initialLoading} */ />
             </div>
         </div>
     );

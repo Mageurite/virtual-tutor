@@ -3,6 +3,12 @@ from flask import Blueprint, jsonify
 from models.user import db
 from services.redis_client import redis_client
 import requests
+import os
+import sys
+
+# 导入统一端口配置
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+from ports_config import get_llm_url, get_rag_url
 
 health_bp = Blueprint('health', __name__)
 
@@ -43,14 +49,16 @@ def detailed_health_check():
     
     # Check LLM service (optional, don't fail if not available)
     try:
-        response = requests.get("http://localhost:8611/health", timeout=2)  # 使用优化版
+        llm_url = get_llm_url(use_optimized=True)
+        response = requests.get(f"{llm_url}/health", timeout=2)  # 使用优化版
         health_status["checks"]["llm"] = "healthy" if response.status_code == 200 else "unreachable"
     except:
         health_status["checks"]["llm"] = "unreachable"
     
     # Check RAG service (optional)
     try:
-        response = requests.get("http://localhost:8600/health", timeout=2)
+        rag_url = get_rag_url()
+        response = requests.get(f"{rag_url}/health", timeout=2)
         health_status["checks"]["rag"] = "healthy" if response.status_code == 200 else "unreachable"
     except:
         health_status["checks"]["rag"] = "unreachable"

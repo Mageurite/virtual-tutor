@@ -12,7 +12,8 @@
         
         // 3秒后跳转到主页面，带时间戳参数
         setTimeout(() => {
-            window.location.href = `http://localhost:3000?v=${timestamp}`;
+            // 使用当前页面的origin而不是硬编码localhost:3000
+            window.location.href = `${window.location.origin}/?v=${timestamp}`;
         }, 3000);
     </script>
     <style>

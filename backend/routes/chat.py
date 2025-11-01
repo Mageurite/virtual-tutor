@@ -15,6 +15,10 @@ from datetime import datetime, timedelta
 import json
 import re
 
+# 导入统一端口配置
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+from ports_config import LLM_PORT, AVATAR_BASE_PORT, get_llm_url
+
 # Blueprint for chat-related routes
 chat_bp = Blueprint("chat", __name__)
 
@@ -73,11 +77,11 @@ def chat():
             db.session.add(session)
             db.session.commit()
 
-    # Get user's avatar port (默认8615)
+    # Get user's avatar port (使用统一配置的默认端口)
     session_manager = get_avatar_session_manager()
     avatar_port = session_manager.get_user_port(user.id)
     if avatar_port is None:
-        avatar_port = 8615  # 使用默认端口
+        avatar_port = AVATAR_BASE_PORT  # 使用统一配置的默认端口
         print(f" User {user.id} has no avatar mapping, using default port {avatar_port}")
     else:
         print(f" User {user.id} chat will forward to avatar port {avatar_port}")
@@ -90,8 +94,9 @@ def chat():
 
         # Stream LLM response
         try:
+            llm_url = get_llm_url(use_optimized=True)
             with requests.post(
-                url="http://localhost:8611/chat/stream",
+                url=f"{llm_url}/chat/stream",
                 json={"input": text, "session_id": session.id, "user_id": user.id},
                 stream=True,
                 timeout=60,
@@ -293,8 +298,9 @@ def forward_activate_model():
         return jsonify(msg="Missing 'model' in JSON payload"), 400
 
     try:
+        llm_url = get_llm_url(use_optimized=True)
         response = requests.post(
-            "http://localhost:8611/activate_model",  # 使用优化版LLM服务
+            f"{llm_url}/activate_model",  # 使用优化版LLM服务
             json=data,
             timeout=15
         )

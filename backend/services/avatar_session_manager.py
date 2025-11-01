@@ -5,6 +5,12 @@ import time
 import httpx
 import logging
 import json
+import os
+import sys
+
+# 导入统一端口配置
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+from ports_config import get_avatar_manager_url
 
 logger = logging.getLogger(__name__)
 
@@ -138,8 +144,10 @@ class AvatarSessionManager:
         with self._lock:
             return self.user_avatar_map.copy()
     
-    def sync_from_avatar_manager(self, avatar_manager_url="http://localhost:8607"):
+    def sync_from_avatar_manager(self, avatar_manager_url=None):
         """从Avatar Manager同步现有的实例映射（用于Backend重启后恢复映射）"""
+        if avatar_manager_url is None:
+            avatar_manager_url = get_avatar_manager_url()
         try:
             with httpx.Client(timeout=10.0) as client:
                 response = client.get(f"{avatar_manager_url}/avatar/list")
