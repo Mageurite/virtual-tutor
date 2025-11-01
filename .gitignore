@@ -70,3 +70,7 @@ temp_out.wav
 
 # Environment files
 .env
+
+# Work summary and md folder
+work_sumary/
+md/

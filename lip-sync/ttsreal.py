@@ -220,6 +220,11 @@ class EdgeTTS(BaseTTS):
 
 ###########################################################################################
 class FishTTS(BaseTTS):
+    def __init__(self, opt, parent):
+        super().__init__(opt, parent)
+        # 添加音频缓冲区，避免数据丢失
+        self.audio_buffer = np.array([], dtype=np.float32)
+    
     def txt_to_audio(self,msg): 
         text,textevent = msg
         self.stream_tts(
@@ -275,27 +280,52 @@ class FishTTS(BaseTTS):
     def stream_tts(self,audio_stream,msg):
         text,textevent = msg
         first = True
+        
+        # 重置缓冲区
+        self.audio_buffer = np.array([], dtype=np.float32)
+        
         for chunk in audio_stream:
             if chunk is not None and len(chunk)>0:          
                 stream = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32767
                 stream = resampy.resample(x=stream, sr_orig=44100, sr_new=self.sample_rate)
-                #byte_stream=BytesIO(buffer)
-                #stream = self.__create_bytes_stream(byte_stream)
-                streamlen = stream.shape[0]
-                idx=0
-                while streamlen >= self.chunk:
+                
+                # 将新数据加入缓冲区
+                self.audio_buffer = np.concatenate([self.audio_buffer, stream])
+                
+                # 发送完整的chunk
+                idx = 0
+                while len(self.audio_buffer) >= self.chunk and self.state == State.RUNNING:
                     eventpoint=None
                     if first:
                         eventpoint={'status':'start','text':text,'msgevent':textevent}
                         first = False
-                    self.parent.put_audio_frame(stream[idx:idx+self.chunk],eventpoint)
-                    streamlen -= self.chunk
-                    idx += self.chunk
-        eventpoint={'status':'end','text':text,'msgevent':textevent}
-        self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint) 
+                    # 提取一个chunk并发送
+                    chunk_to_send = self.audio_buffer[:self.chunk]
+                    self.parent.put_audio_frame(chunk_to_send, eventpoint)
+                    # 移除已发送的数据
+                    self.audio_buffer = self.audio_buffer[self.chunk:]
+                    idx += 1
+        
+        # 处理缓冲区中剩余的音频（重要：避免数据丢失）
+        if len(self.audio_buffer) > 0:
+            # 填充到chunk大小
+            padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
+            final_chunk = np.concatenate([self.audio_buffer, padding])
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(final_chunk, eventpoint)
+            self.audio_buffer = np.array([], dtype=np.float32)
+        else:
+            # 发送结束信号
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint) 
 
 ###########################################################################################
 class SovitsTTS(BaseTTS):
+    def __init__(self, opt, parent):
+        super().__init__(opt, parent)
+        # 添加音频缓冲区，避免数据丢失
+        self.audio_buffer = np.array([], dtype=np.float32)
+    
     def txt_to_audio(self,msg): 
         text,textevent = msg
         self.stream_tts(
@@ -372,27 +402,52 @@ class SovitsTTS(BaseTTS):
     def stream_tts(self,audio_stream,msg):
         text,textevent = msg
         first = True
+        
+        # 重置缓冲区
+        self.audio_buffer = np.array([], dtype=np.float32)
+        
         for chunk in audio_stream:
             if chunk is not None and len(chunk)>0:          
-                #stream = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32767
-                #stream = resampy.resample(x=stream, sr_orig=32000, sr_new=self.sample_rate)
                 byte_stream=BytesIO(chunk)
                 stream = self.__create_bytes_stream(byte_stream)
-                streamlen = stream.shape[0]
-                idx=0
-                while streamlen >= self.chunk:
+                
+                # 将新数据加入缓冲区
+                self.audio_buffer = np.concatenate([self.audio_buffer, stream])
+                
+                # 发送完整的chunk
+                idx = 0
+                while len(self.audio_buffer) >= self.chunk and self.state == State.RUNNING:
                     eventpoint=None
                     if first:
                         eventpoint={'status':'start','text':text,'msgevent':textevent}
                         first = False
-                    self.parent.put_audio_frame(stream[idx:idx+self.chunk],eventpoint)
-                    streamlen -= self.chunk
-                    idx += self.chunk
-        eventpoint={'status':'end','text':text,'msgevent':textevent}
-        self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)
+                    # 提取一个chunk并发送
+                    chunk_to_send = self.audio_buffer[:self.chunk]
+                    self.parent.put_audio_frame(chunk_to_send, eventpoint)
+                    # 移除已发送的数据
+                    self.audio_buffer = self.audio_buffer[self.chunk:]
+                    idx += 1
+        
+        # 处理缓冲区中剩余的音频（重要：避免数据丢失）
+        if len(self.audio_buffer) > 0:
+            # 填充到chunk大小
+            padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
+            final_chunk = np.concatenate([self.audio_buffer, padding])
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(final_chunk, eventpoint)
+            self.audio_buffer = np.array([], dtype=np.float32)
+        else:
+            # 发送结束信号
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)
 
 ###########################################################################################
 class CosyVoiceTTS(BaseTTS):
+    def __init__(self, opt, parent):
+        super().__init__(opt, parent)
+        # 添加音频缓冲区，避免数据丢失
+        self.audio_buffer = np.array([], dtype=np.float32)
+    
     def txt_to_audio(self,msg):
         text,textevent = msg 
         self.stream_tts(
@@ -438,24 +493,44 @@ class CosyVoiceTTS(BaseTTS):
     def stream_tts(self,audio_stream,msg):
         text,textevent = msg
         first = True
+        
+        # 重置缓冲区
+        self.audio_buffer = np.array([], dtype=np.float32)
+        
         for chunk in audio_stream:
             if chunk is not None and len(chunk)>0:          
                 stream = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32767
                 stream = resampy.resample(x=stream, sr_orig=24000, sr_new=self.sample_rate)
-                #byte_stream=BytesIO(buffer)
-                #stream = self.__create_bytes_stream(byte_stream)
-                streamlen = stream.shape[0]
-                idx=0
-                while streamlen >= self.chunk:
+                
+                # 将新数据加入缓冲区
+                self.audio_buffer = np.concatenate([self.audio_buffer, stream])
+                
+                # 发送完整的chunk
+                idx = 0
+                while len(self.audio_buffer) >= self.chunk and self.state == State.RUNNING:
                     eventpoint=None
                     if first:
                         eventpoint={'status':'start','text':text,'msgevent':textevent}
                         first = False
-                    self.parent.put_audio_frame(stream[idx:idx+self.chunk],eventpoint)
-                    streamlen -= self.chunk
-                    idx += self.chunk
-        eventpoint={'status':'end','text':text,'msgevent':textevent}
-        self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint) 
+                    # 提取一个chunk并发送
+                    chunk_to_send = self.audio_buffer[:self.chunk]
+                    self.parent.put_audio_frame(chunk_to_send, eventpoint)
+                    # 移除已发送的数据
+                    self.audio_buffer = self.audio_buffer[self.chunk:]
+                    idx += 1
+        
+        # 处理缓冲区中剩余的音频（重要：避免数据丢失）
+        if len(self.audio_buffer) > 0:
+            # 填充到chunk大小
+            padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
+            final_chunk = np.concatenate([self.audio_buffer, padding])
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(final_chunk, eventpoint)
+            self.audio_buffer = np.array([], dtype=np.float32)
+        else:
+            # 发送结束信号
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint) 
 
 ###########################################################################################
 _PROTOCOL = "https://"
@@ -695,6 +770,8 @@ class TacotronTTS(BaseTTS):
 class XTTS(BaseTTS):
     def __init__(self, opt, parent):
         super().__init__(opt,parent)
+        # 添加音频缓冲区，避免数据丢失
+        self.audio_buffer = np.array([], dtype=np.float32)
         self.speaker = self.get_speaker(opt.REF_FILE, opt.TTS_SERVER)
 
     def txt_to_audio(self,msg):
@@ -748,21 +825,41 @@ class XTTS(BaseTTS):
     def stream_tts(self,audio_stream,msg):
         text,textevent = msg
         first = True
+        
+        # 重置缓冲区
+        self.audio_buffer = np.array([], dtype=np.float32)
+        
         for chunk in audio_stream:
             if chunk is not None and len(chunk)>0:          
                 stream = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32767
                 stream = resampy.resample(x=stream, sr_orig=24000, sr_new=self.sample_rate)
-                #byte_stream=BytesIO(buffer)
-                #stream = self.__create_bytes_stream(byte_stream)
-                streamlen = stream.shape[0]
-                idx=0
-                while streamlen >= self.chunk:
+                
+                # 将新数据加入缓冲区
+                self.audio_buffer = np.concatenate([self.audio_buffer, stream])
+                
+                # 发送完整的chunk
+                idx = 0
+                while len(self.audio_buffer) >= self.chunk and self.state == State.RUNNING:
                     eventpoint=None
                     if first:
                         eventpoint={'status':'start','text':text,'msgevent':textevent}
                         first = False
-                    self.parent.put_audio_frame(stream[idx:idx+self.chunk],eventpoint)
-                    streamlen -= self.chunk
-                    idx += self.chunk
-        eventpoint={'status':'end','text':text,'msgevent':textevent}
-        self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)  
+                    # 提取一个chunk并发送
+                    chunk_to_send = self.audio_buffer[:self.chunk]
+                    self.parent.put_audio_frame(chunk_to_send, eventpoint)
+                    # 移除已发送的数据
+                    self.audio_buffer = self.audio_buffer[self.chunk:]
+                    idx += 1
+        
+        # 处理缓冲区中剩余的音频（重要：避免数据丢失）
+        if len(self.audio_buffer) > 0:
+            # 填充到chunk大小
+            padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
+            final_chunk = np.concatenate([self.audio_buffer, padding])
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(final_chunk, eventpoint)
+            self.audio_buffer = np.array([], dtype=np.float32)
+        else:
+            # 发送结束信号
+            eventpoint={'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)  

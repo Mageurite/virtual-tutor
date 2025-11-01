@@ -9,6 +9,7 @@ import json
 from typing import Dict, Optional, List
 from datetime import datetime
 import psutil
+import threading
 
 # Try to import pynvml for GPU memory management
 try:
@@ -90,6 +91,7 @@ class AvatarManager:
         self.backup_gpu = BACKUP_GPU
         self.instances: Dict[str, AvatarInstance] = {}
         self.base_port = BASE_PORT
+        self._lock = threading.Lock()  # 添加线程锁防止并发端口分配冲突
         
         logger.info(f"Avatar Manager 初始化")
         logger.info(f"  最大实例数: {self.max_instances}")
@@ -429,91 +431,93 @@ class AvatarManager:
         """
         logger.info(f"请求启动Avatar: {avatar_id} (真实名称: {real_avatar_name or avatar_id})")
         
-        # 检查是否已存在
-        if avatar_id in self.instances:
-            logger.info(f"Avatar {avatar_id} 已在运行")
-            return self.get_info(avatar_id)
-        
-        # 检查数量限制
-        if len(self.instances) >= self.max_instances:
-            raise Exception(f"已达到最大限制: {self.max_instances}个Avatar")
-        
-        # 获取Avatar配置以确定需要的TTS模型
-        actual_avatar_name = real_avatar_name if real_avatar_name else avatar_id
-        avatar_config = self._load_avatar_config(actual_avatar_name)
-        tts_model = avatar_config.get('tts_model', 'edgeTTS')
-        tts_normalized = self._normalize_tts_model(tts_model)
-        
-        # 检查并启动对应的TTS服务（按需启动）
-        if not self._check_and_start_tts_service(tts_normalized):
-            logger.warning(f"Failed to start TTS service for {tts_normalized}, proceeding anyway")
-        
-        # 分配资源
-        port = self._allocate_port()
-        
-        # GPU分配：如果指定了force_gpu则使用，否则自动选择最合适的GPU
-        if force_gpu is not None:
-            gpu_id = force_gpu
-        else:
-            gpu_id = self._allocate_gpu()
-        
-        # 构建启动命令（传递真实Avatar名称）
-        cmd = self._build_command(avatar_id, port, real_avatar_name)
-        
-        # 设置环境变量
-        env = os.environ.copy()
-        env['CUDA_VISIBLE_DEVICES'] = str(gpu_id)
-        
-        logger.info(f"启动Avatar {avatar_id}")
-        logger.info(f"  端口: {port}")
-        logger.info(f"  GPU: {gpu_id}")
-        logger.info(f"  Conda环境: {CONDA_ENV}")
-        logger.debug(f"  命令: {cmd}")
-        
-        # 创建Avatar专属日志文件（使用绝对路径，因为进程在lip-sync目录运行）
-        log_dir = os.path.abspath(os.path.dirname(LOG_FILE))
-        log_file_path = os.path.join(log_dir, f'avatar_{avatar_id}_{port}.log')
-        
-        # 在命令中添加输出重定向（使用绝对路径）
-        cmd_with_redirect = f"{cmd} >> {log_file_path} 2>&1"
-        
-        try:
-            # 启动进程（使用bash执行conda命令），输出重定向到日志文件
-            process = subprocess.Popen(
-                cmd_with_redirect,
-                cwd=LIP_SYNC_PATH,
-                env=env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                shell=True,
-                executable='/bin/bash'
-            )
+        # 使用锁保护整个端口分配和实例创建过程，防止并发冲突
+        with self._lock:
+            # 检查是否已存在
+            if avatar_id in self.instances:
+                logger.info(f"Avatar {avatar_id} 已在运行")
+                return self.get_info(avatar_id)
             
-            # 等待一小段时间确认启动
-            time.sleep(2)
+            # 检查数量限制
+            if len(self.instances) >= self.max_instances:
+                raise Exception(f"已达到最大限制: {self.max_instances}个Avatar")
             
-            if process.poll() is not None:
-                # 进程已退出，启动失败
-                # 读取日志文件的最后几行
-                try:
-                    with open(log_file_path, 'r') as f:
-                        lines = f.readlines()
-                        error_msg = ''.join(lines[-10:])  # 最后10行
-                except:
-                    error_msg = "无法读取日志"
-                raise Exception(f"Avatar启动失败，查看日志: {log_file_path}\n{error_msg[:500]}")
+            # 获取Avatar配置以确定需要的TTS模型
+            actual_avatar_name = real_avatar_name if real_avatar_name else avatar_id
+            avatar_config = self._load_avatar_config(actual_avatar_name)
+            tts_model = avatar_config.get('tts_model', 'edgeTTS')
+            tts_normalized = self._normalize_tts_model(tts_model)
             
-            # 创建实例对象（保存真实Avatar名称）
-            instance = AvatarInstance(avatar_id, port, gpu_id, process, real_avatar_name)
-            self.instances[avatar_id] = instance
+            # 检查并启动对应的TTS服务（按需启动）
+            if not self._check_and_start_tts_service(tts_normalized):
+                logger.warning(f"Failed to start TTS service for {tts_normalized}, proceeding anyway")
             
-            logger.info(f" Avatar {avatar_id} 启动成功 (PID: {process.pid})")
+            # 分配资源（关键：必须在锁内分配端口）
+            port = self._allocate_port()
             
-            return instance.get_info()
+            # GPU分配：如果指定了force_gpu则使用，否则自动选择最合适的GPU
+            if force_gpu is not None:
+                gpu_id = force_gpu
+            else:
+                gpu_id = self._allocate_gpu()
             
-        except Exception as e:
-            logger.error(f" 启动Avatar {avatar_id} 失败: {e}")
-            raise
+            # 构建启动命令（传递真实Avatar名称）
+            cmd = self._build_command(avatar_id, port, real_avatar_name)
+            
+            # 设置环境变量
+            env = os.environ.copy()
+            env['CUDA_VISIBLE_DEVICES'] = str(gpu_id)
+            
+            logger.info(f"启动Avatar {avatar_id}")
+            logger.info(f"  端口: {port}")
+            logger.info(f"  GPU: {gpu_id}")
+            logger.info(f"  Conda环境: {CONDA_ENV}")
+            logger.debug(f"  命令: {cmd}")
+            
+            # 创建Avatar专属日志文件（使用绝对路径，因为进程在lip-sync目录运行）
+            log_dir = os.path.abspath(os.path.dirname(LOG_FILE))
+            log_file_path = os.path.join(log_dir, f'avatar_{avatar_id}_{port}.log')
+            
+            # 在命令中添加输出重定向（使用绝对路径）
+            cmd_with_redirect = f"{cmd} >> {log_file_path} 2>&1"
+            
+            try:
+                # 启动进程（使用bash执行conda命令），输出重定向到日志文件
+                process = subprocess.Popen(
+                    cmd_with_redirect,
+                    cwd=LIP_SYNC_PATH,
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    shell=True,
+                    executable='/bin/bash'
+                )
+                
+                # 等待一小段时间确认启动
+                time.sleep(2)
+                
+                if process.poll() is not None:
+                    # 进程已退出，启动失败
+                    # 读取日志文件的最后几行
+                    try:
+                        with open(log_file_path, 'r') as f:
+                            lines = f.readlines()
+                            error_msg = ''.join(lines[-10:])  # 最后10行
+                    except:
+                        error_msg = "无法读取日志"
+                    raise Exception(f"Avatar启动失败，查看日志: {log_file_path}\n{error_msg[:500]}")
+                
+                # 创建实例对象（保存真实Avatar名称）
+                instance = AvatarInstance(avatar_id, port, gpu_id, process, real_avatar_name)
+                self.instances[avatar_id] = instance
+                
+                logger.info(f" Avatar {avatar_id} 启动成功 (PID: {process.pid})")
+                
+                return instance.get_info()
+                
+            except Exception as e:
+                logger.error(f" 启动Avatar {avatar_id} 失败: {e}")
+                raise
     
     def stop(self, avatar_id: str, force: bool = True):
         """停止Avatar实例并立即释放GPU显存（默认强制关闭）"""
