@@ -19,7 +19,7 @@ API_PORT = AVATAR_MANAGER_API_PORT   # Manager API端口
 AVATAR_CONFIG = {
     'transport': 'webrtc',
     'model': 'musetalk',
-    'max_session': 4,  # 每个Avatar支持4个并发连接
+    'max_session': 100,  # 每个Avatar支持100个并发连接（可根据服务器性能调整）
     'tts': 'edgetts',  # 改用edgetts（全小写，无需GPU，稳定可靠）
     'tts_server': f'http://127.0.0.1:{TTS_PORT}'  # 使用统一配置的TTS端口
 }

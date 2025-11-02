@@ -313,27 +313,29 @@ def forward_start_avatar():
     # 为每个用户创建唯一的Avatar实例ID（避免多用户冲突）
     user_avatar_id = f"{avatar_name}_user_{user.id}"
     
-    #  切换Avatar时，先停止用户的旧Avatar实例
-    old_avatar_info = session_manager.user_avatar_map.get(user.id)
+    #  切换Avatar时，先断开用户的旧Avatar连接
+    old_avatar_info = session_manager.user_avatar_map.get(str(user.id))  # 使用字符串key
     if old_avatar_info:
-        old_avatar_id = old_avatar_info.get('instance_id')  # 获取完整实例ID
-        old_avatar_name = old_avatar_info['avatar_id']
+        old_avatar_name = old_avatar_info['avatar_id']  # 真实avatar名称
         
-        # 如果用户切换到不同的Avatar，停止旧的用户专属实例
-        if old_avatar_name != avatar_name and old_avatar_id:
+        # 如果用户切换到不同的Avatar，断开旧的连接
+        if old_avatar_name != avatar_name:
             try:
-                logger.info(f" User {user.id} switching from {old_avatar_name} to {avatar_name}, stopping old instance {old_avatar_id}...")
+                logger.info(f"✂️ User {user.id} switching from {old_avatar_name} to {avatar_name}, disconnecting old avatar...")
                 avatar_manager_url = get_avatar_manager_url()
-                stop_response = http_client.post(
-                    f"{avatar_manager_url}/avatar/stop",
-                    json={"avatar_id": old_avatar_id},  # 停止用户专属实例
+                disconnect_response = http_client.post(
+                    f"{avatar_manager_url}/avatar/disconnect",
+                    json={"avatar_name": old_avatar_name},  # 使用真实avatar名称
                     headers={"Content-Type": "application/json"},
-                    timeout=10.0
+                    timeout=5.0
                 )
-                logger.info(f" Stopped old avatar instance {old_avatar_id} for user {user.id}")
+                # ⭐ 立即清除session映射，避免重复disconnect
+                session_manager.remove_user(user.id)
+                logger.info(f"✓ Disconnected user {user.id} from avatar {old_avatar_name}")
             except Exception as e:
-                logger.warning(f" Failed to stop old avatar {old_avatar_id}: {e}")
-                # 继续启动新Avatar，即使停止旧Avatar失败
+                logger.warning(f"⚠️ Failed to disconnect from old avatar {old_avatar_name}: {e}")
+                # 即使失败也清除映射
+                session_manager.remove_user(user.id)
 
     try:
         # 调用Avatar Manager启动用户专属的Avatar实例
@@ -362,6 +364,10 @@ def forward_start_avatar():
             session_manager.set_user_avatar(user.id, avatar_name, port, user_avatar_id)
             logger.info(f" User {user.id} → Avatar {avatar_name} (instance: {user_avatar_id}) on port {port}")
             
+            # 判断是否是新启动的实例（连接数=1表示新实例，>1表示复用）
+            connections = avatar_info.get("connections", 1)
+            is_new_instance = (connections == 1)
+            
             # 返回Avatar实例信息
             return jsonify({
                 "status": "success",
@@ -369,7 +375,9 @@ def forward_start_avatar():
                 "port": port,
                 "webrtc_url": f"/api/webrtc/offer",  # 使用proxy路径，前端无需知道具体端口
                 "gpu": avatar_info.get("gpu"),
-                "message": f"Avatar started successfully (port {port})"
+                "connections": connections,
+                "is_new_instance": is_new_instance,  # ⭐ 新增：是否是新启动的实例
+                "message": f"Avatar {'started' if is_new_instance else 'reused'} successfully (port {port}, connections: {connections})"
             }), 200
         else:
             error_msg = response_data.get("message", "Avatar start failed")
@@ -381,3 +389,51 @@ def forward_start_avatar():
         return jsonify(msg="Error connecting to Avatar Manager", error=str(e)), 500
     except Exception as e:
         return jsonify(msg="Unexpected error", error=str(e)), 500
+
+
+@avatar_bp.route("/avatar/disconnect", methods=["POST"])
+@jwt_required()
+def disconnect_avatar():
+    """Disconnect from avatar (reduce connection count)"""
+    current_user_email = get_jwt_identity()
+    user = User.query.filter_by(email=current_user_email).first()
+    
+    if not user:
+        return jsonify(msg="User not found"), 404
+    
+    session_manager = get_avatar_session_manager()
+    avatar_info = session_manager.user_avatar_map.get(user.id)
+    
+    if not avatar_info:
+        # 用户没有活跃的avatar连接
+        return jsonify(msg="No active avatar connection"), 200
+    
+    avatar_name = avatar_info.get('avatar_id')  # 真实avatar名称
+    
+    try:
+        # 调用Avatar Manager的disconnect API（不强制关闭）
+        avatar_manager_url = get_avatar_manager_url()
+        response = http_client.post(
+            f"{avatar_manager_url}/avatar/disconnect",
+            json={"avatar_name": avatar_name},  # 使用真实avatar名称
+            headers={"Content-Type": "application/json"},
+            timeout=5.0
+        )
+        
+        # ⭐ 重要：清除session manager中的用户映射
+        session_manager.remove_user(user.id)
+        logger.info(f"✓ User {user.id} disconnected from avatar {avatar_name} and cleared session")
+        
+        return jsonify({
+            "status": "success",
+            "message": f"Disconnected from avatar {avatar_name}"
+        }), 200
+        
+    except Exception as e:
+        logger.warning(f"Failed to disconnect user {user.id} from avatar {avatar_name}: {e}")
+        # 即使Avatar Manager调用失败，也清除本地映射
+        session_manager.remove_user(user.id)
+        return jsonify({
+            "status": "success",
+            "message": "Disconnection noted"
+        }), 200

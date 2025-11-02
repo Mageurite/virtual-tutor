@@ -260,6 +260,17 @@ class AdminService {
         }
     }
 
+    // 11-1. 断开Avatar连接（减少连接计数）
+    async disconnectAvatar() {
+        try {
+            const response = await http.post('/avatar/disconnect');
+            return { success: true, data: response };
+        } catch (error) {
+            console.error('Avatar disconnect error:', error);
+            return { success: false, error: errorHandler.handleApiError(error) };
+        }
+    }
+
     // 12. 獲取TTS模型列表
     async getTtsModels() {
         try {

@@ -71,11 +71,11 @@ def start_avatar():
 
 @app.route('/avatar/stop', methods=['POST'])
 def stop_avatar():
-    """停止Avatar实例"""
+    """停止Avatar实例（强制关闭）"""
     try:
         data = request.get_json()
         avatar_id = data.get('avatar_id')
-        force = data.get('force', False)
+        force = data.get('force', True)  # 默认强制关闭
         
         if not avatar_id:
             return jsonify({
@@ -93,6 +93,39 @@ def stop_avatar():
         
     except Exception as e:
         logger.error(f"停止Avatar失败: {e}")
+        return jsonify({
+            'status': 'error',
+            'message': str(e)
+        }), 400
+
+
+@app.route('/avatar/disconnect', methods=['POST'])
+def disconnect_avatar():
+    """断开Avatar连接（减少连接计数，不强制关闭）"""
+    try:
+        data = request.get_json()
+        avatar_id = data.get('avatar_id')
+        avatar_name = data.get('avatar_name')
+        
+        # 优先使用avatar_name，如果没有则使用avatar_id
+        target_id = avatar_name if avatar_name else avatar_id
+        
+        if not target_id:
+            return jsonify({
+                'status': 'error',
+                'message': '缺少avatar_id或avatar_name参数'
+            }), 400
+        
+        manager = get_manager()
+        manager.stop(target_id, force=False)  # 不强制关闭
+        
+        return jsonify({
+            'status': 'success',
+            'message': f'Avatar {target_id} 连接已断开'
+        })
+        
+    except Exception as e:
+        logger.error(f"断开Avatar连接失败: {e}")
         return jsonify({
             'status': 'error',
             'message': str(e)

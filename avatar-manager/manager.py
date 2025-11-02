@@ -63,6 +63,7 @@ class AvatarInstance:
         """获取实例信息"""
         return {
             'avatar_id': self.avatar_id,
+            'real_avatar_name': self.real_avatar_name,
             'port': self.port,
             'gpu': self.gpu_id,
             'pid': self.pid,
@@ -89,7 +90,8 @@ class AvatarManager:
         self.max_instances = max_instances
         self.primary_gpu = primary_gpu
         self.backup_gpu = BACKUP_GPU
-        self.instances: Dict[str, AvatarInstance] = {}
+        self.instances: Dict[str, AvatarInstance] = {}  # key: instance_id (g_user_1)
+        self.avatar_map: Dict[str, str] = {}  # 映射: real_avatar_name -> instance_id
         self.base_port = BASE_PORT
         self._lock = threading.Lock()  # 添加线程锁防止并发端口分配冲突
         
@@ -254,7 +256,7 @@ class AvatarManager:
             'timbre': 'Default',
             'avatar_model': 'musetalk',
             'transport': 'webrtc',
-            'max_session': 4
+            'max_session': 100  # 默认支持100个并发连接
         }
         
         if not os.path.exists(config_path):
@@ -422,21 +424,35 @@ class AvatarManager:
             return False
     
     def start(self, avatar_id: str, force_gpu: Optional[int] = None, real_avatar_name: str = None) -> dict:
-        """启动Avatar实例
+        """启动Avatar实例（支持多用户共享同一个avatar）
         
         Args:
             avatar_id: 实例ID（如 g_user_1）
             force_gpu: 强制使用的GPU
             real_avatar_name: 真实Avatar名称（如 g）
         """
-        logger.info(f"请求启动Avatar: {avatar_id} (真实名称: {real_avatar_name or avatar_id})")
+        actual_avatar_name = real_avatar_name if real_avatar_name else avatar_id
+        logger.info(f"请求启动Avatar: {avatar_id} (真实名称: {actual_avatar_name})")
         
         # 使用锁保护整个端口分配和实例创建过程，防止并发冲突
         with self._lock:
-            # 检查是否已存在
-            if avatar_id in self.instances:
-                logger.info(f"Avatar {avatar_id} 已在运行")
-                return self.get_info(avatar_id)
+            # 检查该真实avatar是否已有实例在运行（实现共享）
+            if actual_avatar_name in self.avatar_map:
+                existing_instance_id = self.avatar_map[actual_avatar_name]
+                existing_instance = self.instances.get(existing_instance_id)
+                
+                if existing_instance and existing_instance.is_running():
+                    # 复用现有实例
+                    existing_instance.connections += 1
+                    existing_instance.update_activity()
+                    logger.info(f"复用现有Avatar实例: {existing_instance_id} (真实名称: {actual_avatar_name}, 连接数: {existing_instance.connections})")
+                    return existing_instance.get_info()
+                else:
+                    # 实例已失效，清理映射
+                    logger.warning(f"Avatar实例 {existing_instance_id} 已失效，将创建新实例")
+                    del self.avatar_map[actual_avatar_name]
+                    if existing_instance_id in self.instances:
+                        del self.instances[existing_instance_id]
             
             # 检查数量限制
             if len(self.instances) >= self.max_instances:
@@ -509,9 +525,13 @@ class AvatarManager:
                 
                 # 创建实例对象（保存真实Avatar名称）
                 instance = AvatarInstance(avatar_id, port, gpu_id, process, real_avatar_name)
+                instance.connections = 1  # 初始连接数为1
                 self.instances[avatar_id] = instance
                 
-                logger.info(f" Avatar {avatar_id} 启动成功 (PID: {process.pid})")
+                # 建立real_avatar_name到instance_id的映射（用于实例共享）
+                self.avatar_map[actual_avatar_name] = avatar_id
+                
+                logger.info(f" Avatar {avatar_id} 启动成功 (PID: {process.pid}, 真实名称: {actual_avatar_name})")
                 
                 return instance.get_info()
                 
@@ -520,14 +540,34 @@ class AvatarManager:
                 raise
     
     def stop(self, avatar_id: str, force: bool = True):
-        """停止Avatar实例并立即释放GPU显存（默认强制关闭）"""
+        """停止Avatar实例并立即释放GPU显存（默认强制关闭）
+        
+        Args:
+            avatar_id: 实例ID或真实avatar名称
+            force: 是否强制关闭（忽略连接计数）
+        """
         logger.info(f"请求停止Avatar: {avatar_id} (force={force})")
         
-        if avatar_id not in self.instances:
+        # 支持通过real_avatar_name停止
+        actual_instance_id = avatar_id
+        if avatar_id in self.avatar_map:
+            actual_instance_id = self.avatar_map[avatar_id]
+            logger.info(f"通过真实名称 {avatar_id} 找到实例 {actual_instance_id}")
+        
+        if actual_instance_id not in self.instances:
             raise Exception(f"Avatar {avatar_id} 不存在")
         
-        instance = self.instances[avatar_id]
+        instance = self.instances[actual_instance_id]
+        real_avatar_name = instance.real_avatar_name
         port = instance.port  # 保存端口号用于删除log文件
+        
+        # 如果不强制关闭，检查连接计数
+        if not force:
+            instance.connections = max(0, instance.connections - 1)
+            if instance.connections > 0:
+                logger.info(f"Avatar {actual_instance_id} 还有 {instance.connections} 个连接，不关闭")
+                return
+            logger.info(f"Avatar {actual_instance_id} 连接数为0，执行关闭")
         
         try:
             # 强制终止整个进程树（包括所有子进程）
@@ -568,14 +608,20 @@ class AvatarManager:
                 logger.info(f" log文件不存在，无需删除: {log_file_path}")
             
             # 从列表中移除
-            del self.instances[avatar_id]
-            logger.info(f" Avatar {avatar_id} 已停止，GPU显存已释放")
+            del self.instances[actual_instance_id]
+            
+            # 清理avatar_map映射
+            if real_avatar_name in self.avatar_map and self.avatar_map[real_avatar_name] == actual_instance_id:
+                del self.avatar_map[real_avatar_name]
+                logger.info(f" 已清理映射: {real_avatar_name} -> {actual_instance_id}")
+            
+            logger.info(f" Avatar {actual_instance_id} 已停止，GPU显存已释放")
             
         except ProcessLookupError:
             # 进程已不存在
             #  暂时注释掉自动删除log（用于调试）
             # log_dir = os.path.abspath(os.path.dirname(LOG_FILE))
-            # log_file_path = os.path.join(log_dir, f'avatar_{avatar_id}_{port}.log')
+            # log_file_path = os.path.join(log_dir, f'avatar_{actual_instance_id}_{port}.log')
             # if os.path.exists(log_file_path):
             #     try:
             #         os.remove(log_file_path)
@@ -583,8 +629,13 @@ class AvatarManager:
             #     except:
             #         pass
             
-            del self.instances[avatar_id]
-            logger.info(f"Avatar {avatar_id} 进程已不存在")
+            del self.instances[actual_instance_id]
+            
+            # 清理avatar_map映射
+            if real_avatar_name in self.avatar_map and self.avatar_map[real_avatar_name] == actual_instance_id:
+                del self.avatar_map[real_avatar_name]
+            
+            logger.info(f"Avatar {actual_instance_id} 进程已不存在")
         except Exception as e:
             logger.error(f" 停止Avatar {avatar_id} 失败: {e}")
             raise
@@ -638,12 +689,19 @@ class AvatarManager:
             gpu_id = inst.gpu_id
             gpu_usage[gpu_id] = gpu_usage.get(gpu_id, 0) + 1
         
+        # Avatar共享情况统计
+        total_connections = sum(inst.connections for inst in self.instances.values())
+        shared_avatars = sum(1 for inst in self.instances.values() if inst.connections > 1)
+        
         return {
             'running': running_count,
             'max': self.max_instances,
             'available': available,
             'utilization': f"{running_count}/{self.max_instances}",
             'gpu_distribution': gpu_usage,
+            'total_connections': total_connections,
+            'shared_avatars': shared_avatars,
+            'avatar_map': self.avatar_map,
             'avatars': self.list_all()
         }
     

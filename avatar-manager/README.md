@@ -75,9 +75,24 @@ POST /avatar/start
 Content-Type: application/json
 
 {
-  "avatar_id": "test_yongen"
+  "avatar_id": "g_user_1",      # 实例ID（唯一）
+  "avatar_name": "g"            # 真实Avatar名称（可共享）
 }
 ```
+
+**说明**: 如果多个用户的`avatar_name`相同，将自动复用同一个实例
+
+### 断开Avatar连接（优雅关闭）
+```bash
+POST /avatar/disconnect
+Content-Type: application/json
+
+{
+  "avatar_name": "g"    # 通过真实名称断开
+}
+```
+
+**说明**: 减少连接计数，只有当连接数为0时才关闭实例
 
 ### 停止Avatar
 ```bash
@@ -86,7 +101,7 @@ Content-Type: application/json
 
 {
   "avatar_id": "test_yongen",
-  "force": false
+  "force": true    # true=立即关闭，false=检查连接数
 }
 ```
 
