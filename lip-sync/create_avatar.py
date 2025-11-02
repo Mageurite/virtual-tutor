@@ -280,6 +280,25 @@ def move_avatar_files(source_dir, destination_dir, avatar_name):
         shutil.move(source_avatar_dir, target_avatar_dir)
         print(f"Successfully moved folder: {source_avatar_dir} -> {target_avatar_dir}")
         
+        # Update avator_info.json with correct avatar_id and video_path
+        avator_info_path = os.path.join(target_avatar_dir, "avator_info.json")
+        if os.path.exists(avator_info_path):
+            try:
+                import json
+                with open(avator_info_path, 'r') as f:
+                    avator_info = json.load(f)
+                
+                # Update avatar_id and video_path
+                avator_info['avatar_id'] = avatar_name
+                avator_info['video_path'] = f"data/video/{avatar_name}.mp4"
+                
+                with open(avator_info_path, 'w') as f:
+                    json.dump(avator_info, f)
+                
+                print(f"Updated avator_info.json: avatar_id={avatar_name}")
+            except Exception as e:
+                print(f"Warning: Failed to update avator_info.json: {e}")
+        
         return True
         
     except Exception as e:
