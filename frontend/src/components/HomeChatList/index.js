@@ -4,13 +4,15 @@ import adminService from '../../services/adminService';
 // 使用Backend的proxy路径，而不是直接连接WebRTC端口
 // 这样Backend可以根据用户动态路由到正确的Avatar实例
 const getWebRTCUrl = () => {
-    const hostname = window.location.hostname;
-    return `http://${hostname}:8203/api/webrtc`;  // 通过Backend proxy
+    const hostname = window.location.hostname || 'localhost';  // 确保有默认值
+    const protocol = window.location.protocol || 'http:';
+    return `${protocol}//${hostname}:8203/api/webrtc`;  // 通过Backend proxy
 };
 
 const getBackendUrl = () => {
-    const hostname = window.location.hostname;
-    return `http://${hostname}:8203`;
+    const hostname = window.location.hostname || 'localhost';  // 确保有默认值
+    const protocol = window.location.protocol || 'http:';
+    return `${protocol}//${hostname}:8203`;
 };
 
 // 默认AI模型选项（作为备用）
@@ -22,7 +24,7 @@ const defaultAiModels = [
 ];
 
 // WebRTC Video Avatar Component (Square, with connection button in bottom right)
-// ⚠️ 暂时移除initialLoading参数
+// 暂时移除initialLoading参数
 const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoading */ }, ref) => {
     const videoRef = useRef(null);
     const pcRef = useRef(null);
@@ -142,7 +144,7 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoadin
             if (!stopped) {
                 await pc.setRemoteDescription(answer);
                 setConnected(true);
-                console.log('✅ WebRTC 连接成功！');
+                console.log('WebRTC 连接成功！');
             }
         } catch (error) {
             console.error(`WebRTC connection failed (尝试 ${retryCount + 1}/${maxRetries + 1}):`, error);
@@ -170,7 +172,7 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoadin
     };
 
     // 關閉 WebRTC 連接
-    const stopConnection = () => {
+    const stopConnection = async () => {
         if (pcRef.current) {
             pcRef.current.close();
             pcRef.current = null;
@@ -179,6 +181,24 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoadin
             videoRef.current.srcObject = null;
         }
         setConnected(false);
+        
+        // ⭐ 通知Backend断开连接，减少avatar的连接计数
+        try {
+            const token = localStorage.getItem('token');
+            if (token) {
+                await fetch(`${getBackendUrl()}/api/avatar/disconnect`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                console.log('✓ Notified backend of disconnection');
+            }
+        } catch (error) {
+            console.warn('Failed to notify backend of disconnection:', error);
+            // 不影响断开连接的操作
+        }
     };
 
     // 将stopConnection方法暴露给父组件
@@ -217,7 +237,7 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoadin
             />
             
             {/* Avatar switching/loading overlay */}
-            {/* ⚠️ 暂时注释掉initialLoading提示 */}
+            {/* 暂时注释掉initialLoading提示 */}
             {(switchingAvatar /* || initialLoading */) && (
                 <div style={{
                     position: 'absolute',
@@ -324,14 +344,14 @@ function HomeChatList({ themeStyles }) {
         while (Date.now() - startTime < maxWaitTime) {
             const isReady = await checkWebRTCHealth();
             if (isReady) {
-                console.log(`✅ Avatar service is ready! (took ${Date.now() - startTime}ms)`);
+                console.log(`Avatar service is ready! (took ${Date.now() - startTime}ms)`);
                 return true;
             }
             console.log(`Avatar service not ready yet, waiting ${checkInterval}ms...`);
             await new Promise(resolve => setTimeout(resolve, checkInterval));
         }
         
-        console.warn(`⚠️ Avatar service health check timeout after ${maxWaitTime}ms`);
+        console.warn(`Avatar service health check timeout after ${maxWaitTime}ms`);
         return false;
     };
 
@@ -366,7 +386,7 @@ function HomeChatList({ themeStyles }) {
                     const defaultAvatarId = avatarList[0].id;
                     setSelectedModel(defaultAvatarId);
                     
-                    // ⚠️ 暂时注释掉自动启动默认avatar的逻辑
+                    // 暂时注释掉自动启动默认avatar的逻辑
                     // // 自动启动默认avatar，并等待其就绪
                     // (async () => {
                     //     try {
@@ -374,12 +394,12 @@ function HomeChatList({ themeStyles }) {
                     //         const result = await adminService.startAvatar(defaultAvatarId);
                     //         if (result.success) {
                     //             console.log(`Default avatar start request accepted, waiting for it to be ready...`);
-                    //             // ⭐ 等待服务真正就绪
+                    //             // 等待服务真正就绪
                     //             const isReady = await waitForAvatarReady(30000, 1000);
                     //             if (isReady) {
-                    //                 console.log(`✅ Default avatar is fully loaded and ready!`);
+                    //                 console.log(`Default avatar is fully loaded and ready!`);
                     //             } else {
-                    //                 console.warn(`⚠️ Default avatar did not become ready within timeout`);
+                    //                 console.warn(`Default avatar did not become ready within timeout`);
                     //             }
                     //         } else {
                     //             console.warn(`Failed to auto-start avatar: ${result.message}`);
@@ -430,9 +450,9 @@ function HomeChatList({ themeStyles }) {
             // 在切换avatar前，先断开当前的WebRTC连接
             if (wasConnected) {
                 console.log('Disconnecting current WebRTC connection before switching avatar...');
-                videoAvatarRef.current.stopConnection();
-                // 给一点时间让连接完全断开
-                await new Promise(resolve => setTimeout(resolve, 500));
+                await videoAvatarRef.current.stopConnection();  // 等待disconnect完成
+                // 给更多时间让连接完全断开并通知Backend，避免端口冲突
+                await new Promise(resolve => setTimeout(resolve, 1000));
             }
 
             console.log(`Starting avatar switch to: ${modelId}`);
@@ -442,26 +462,57 @@ function HomeChatList({ themeStyles }) {
                 setSelectedModel(modelId);
                 console.log(`Avatar start request accepted: ${modelId}`);
                 
-                // ⭐ 等待 Avatar 服务真正就绪后再关闭loading状态
-                console.log('Waiting for avatar service to be fully ready...');
-                const isReady = await waitForAvatarReady(30000, 1000);
+                // 检查avatar启动响应中的状态，判断是否需要等待
+                const isNewInstance = result.data?.is_new_instance === true;
+                const connections = result.data?.connections || 1;
                 
-                if (isReady) {
-                    console.log('✅ Avatar is fully loaded and ready!');
+                if (isNewInstance) {
+                    // 新启动的实例，需要等待完全ready
+                    console.log(`New avatar instance starting (connections: ${connections}), waiting for it to be fully ready...`);
+                    const isReady = await waitForAvatarReady(60000, 1000);
                     
-                    // 如果之前已连接，自动重新连接
-                    if (wasConnected) {
-                        console.log('Auto-reconnecting to new avatar...');
-                        // 给一点时间确保服务完全稳定
-                        setTimeout(() => {
-                            if (videoAvatarRef.current) {
-                                videoAvatarRef.current.startConnection();
-                            }
-                        }, 1000);
+                    if (isReady) {
+                        console.log('Avatar is fully loaded and ready!');
+                    } else {
+                        console.warn('Avatar service did not become ready within timeout, but continuing...');
+                        alert('Avatar is still loading. Please wait a bit longer before connecting (usually takes 40-60 seconds for first load).');
                     }
                 } else {
-                    console.warn('⚠️ Avatar service did not become ready within timeout, but continuing...');
-                    // 即使超时也允许用户尝试连接
+                    // 复用现有实例，也需要短暂等待以确保服务稳定
+                    console.log(`Reusing existing avatar instance (connections: ${connections}), verifying readiness...`);
+                    // 复用实例也进行快速健康检查，确保服务可用
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                    const isReady = await checkWebRTCHealth();
+                    if (!isReady) {
+                        console.warn('Reused avatar health check failed, waiting a bit longer...');
+                        await new Promise(resolve => setTimeout(resolve, 2000));
+                    }
+                }
+                
+                // 如果之前已连接，自动重新连接
+                if (wasConnected) {
+                    console.log('Auto-reconnecting to avatar...');
+                    // 对于新实例，给更多时间；对于复用实例，也给足够时间确保稳定
+                    const reconnectDelay = isNewInstance ? 4000 : 2000;
+                    console.log(`Waiting ${reconnectDelay}ms before reconnecting...`);
+                    setTimeout(async () => {
+                        if (videoAvatarRef.current) {
+                            // 重连前再次验证服务可用性
+                            const finalCheck = await checkWebRTCHealth();
+                            if (finalCheck) {
+                                console.log('Final health check passed, connecting now...');
+                                videoAvatarRef.current.startConnection();
+                            } else {
+                                console.warn('Final health check failed, retrying in 2s...');
+                                // 如果健康检查失败，再等2秒重试
+                                setTimeout(() => {
+                                    if (videoAvatarRef.current) {
+                                        videoAvatarRef.current.startConnection();
+                                    }
+                                }, 2000);
+                            }
+                        }
+                    }, reconnectDelay);
                 }
             } else {
                 console.error('Failed to switch avatar:', result.message);
