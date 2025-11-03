@@ -8,7 +8,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from ports_config import BACKEND_PORT
 
 # Number of worker processes (based on CPU cores)
-workers = int(os.getenv('WORKERS', multiprocessing.cpu_count() * 2 + 1))
+# 降低worker数量以避免session同步问题
+# 对于I/O密集型应用（avatar streaming），4-8个worker足够
+workers = int(os.getenv('WORKERS', 4))
 
 # Worker type
 # - sync: synchronous worker (default, suitable for CPU-intensive)

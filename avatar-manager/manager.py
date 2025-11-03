@@ -101,13 +101,47 @@ class AvatarManager:
         logger.info(f"  起始端口: {self.base_port}")
     
     def _allocate_port(self) -> int:
-        """分配端口"""
+        """分配端口（检查manager内部和系统层面的端口占用）"""
+        # 获取已在manager中注册的端口
         used_ports = {inst.port for inst in self.instances.values()}
+        
         for i in range(self.max_instances):
             port = self.base_port + i
-            if port not in used_ports:
+            
+            # 跳过manager内部已使用的端口
+            if port in used_ports:
+                continue
+            
+            # 检查系统层面端口是否真的可用
+            if self._is_port_available(port):
+                logger.debug(f"分配端口 {port} (系统检查通过)")
                 return port
+            else:
+                logger.warning(f"端口 {port} 在系统层面已被占用，跳过")
+                continue
+        
         raise Exception("无可用端口")
+    
+    def _is_port_available(self, port: int) -> bool:
+        """检查端口在系统层面是否可用
+        
+        Args:
+            port: 端口号
+            
+        Returns:
+            True if port is available, False otherwise
+        """
+        try:
+            # 使用psutil检查端口是否被占用
+            for conn in psutil.net_connections(kind='inet'):
+                if conn.status == psutil.CONN_LISTEN and conn.laddr.port == port:
+                    logger.debug(f"端口 {port} 已被进程 PID {conn.pid} 占用")
+                    return False
+            return True
+        except (psutil.AccessDenied, psutil.NoSuchProcess, Exception) as e:
+            # 如果检查失败，保守地认为端口不可用
+            logger.warning(f"无法检查端口 {port} 状态: {e}")
+            return False
     
     def _get_gpu_memory_info(self, gpu_id: int) -> Optional[dict]:
         """获取GPU显存信息

@@ -18,57 +18,73 @@ class AvatarSessionManager:
     """管理用户和Avatar端口的映射关系（支持Redis持久化）"""
     
     REDIS_KEY = "avatar:user_mappings"  # Redis中存储映射表的key
+    ENABLE_REDIS_PERSISTENCE = True  # 启用Redis持久化（多worker环境必需）
     
     def __init__(self):
         self.user_avatar_map = {}  # {user_id: {"avatar_id": str, "port": int, "instance_id": str, "timestamp": float}}
         self.port_user_map = {}    # {port: user_id} 反向映射
         self._lock = Lock()
         self._redis = None
-        self._load_from_redis()  # 初始化时从Redis恢复映射
+        if self.ENABLE_REDIS_PERSISTENCE:
+            self._load_from_redis()  # 初始化时从Redis恢复映射
+        else:
+            logger.info("Redis persistence is DISABLED for avatar sessions - starting with clean state")
     
     def _get_redis(self):
         """懒加载Redis客户端"""
         if self._redis is None:
             try:
-                from services.redis_client import redis_client
-                self._redis = redis_client
+                # 尝试多种导入方式以适配不同执行环境
+                try:
+                    from services.redis_client import redis_client
+                    self._redis = redis_client
+                except ImportError:
+                    from backend.services.redis_client import redis_client
+                    self._redis = redis_client
             except Exception as e:
                 logger.warning(f" Redis not available: {e}")
         return self._redis
     
     def _save_to_redis(self):
-        """保存映射表到Redis"""
+        """保存映射表到Redis（保存整个表，用于兼容）"""
+        if not self.ENABLE_REDIS_PERSISTENCE:
+            return
+        
         redis = self._get_redis()
         if redis:
             try:
-                # 将映射表序列化为JSON并保存到Redis
-                data = json.dumps(self.user_avatar_map)
-                redis.set(self.REDIS_KEY, data)
-                logger.debug(f" Saved avatar mappings to Redis")
+                # 使用 Hash 结构原子性地保存每个用户
+                for user_id, info in self.user_avatar_map.items():
+                    redis.hset(self.REDIS_KEY, user_id, json.dumps(info))
+                logger.debug(f" Saved {len(self.user_avatar_map)} avatar mappings to Redis Hash")
             except Exception as e:
                 logger.warning(f" Failed to save to Redis: {e}")
     
     def _load_from_redis(self):
-        """从Redis恢复映射表"""
+        """从Redis恢复映射表（使用Hash结构）"""
         redis = self._get_redis()
         if redis:
             try:
-                data = redis.get(self.REDIS_KEY)
-                if data:
-                    self.user_avatar_map = json.loads(data)
-                    # 重建port_user_map
+                # 从 Redis Hash 加载所有用户映射
+                all_data = redis.hgetall(self.REDIS_KEY)
+                if all_data:
+                    self.user_avatar_map = {}
                     self.port_user_map = {}
-                    for user_id, info in self.user_avatar_map.items():
-                        user_id_int = int(user_id)  # JSON key是字符串，需要转换
+                    for user_id_bytes, info_bytes in all_data.items():
+                        user_id = user_id_bytes.decode('utf-8') if isinstance(user_id_bytes, bytes) else user_id_bytes
+                        info_str = info_bytes.decode('utf-8') if isinstance(info_bytes, bytes) else info_bytes
+                        info = json.loads(info_str)
+                        self.user_avatar_map[user_id] = info
+                        user_id_int = int(user_id)
                         self.port_user_map[info['port']] = user_id_int
-                    logger.info(f" Restored {len(self.user_avatar_map)} avatar mappings from Redis")
+                    logger.info(f" Restored {len(self.user_avatar_map)} avatar mappings from Redis Hash")
                     return True
             except Exception as e:
                 logger.warning(f" Failed to load from Redis: {e}")
         return False
     
     def set_user_avatar(self, user_id: int, avatar_id: str, port: int, instance_id: str = None):
-        """设置用户的Avatar端口（支持实例ID）"""
+        """设置用户的Avatar端口（支持实例ID，原子性保存）"""
         with self._lock:
             user_id_str = str(user_id)
             
@@ -79,17 +95,25 @@ class AvatarSessionManager:
                     del self.port_user_map[old_port]
             
             # 设置新映射
-            self.user_avatar_map[user_id_str] = {
+            user_info = {
                 "avatar_id": avatar_id,
                 "port": port,
                 "instance_id": instance_id or avatar_id,
                 "timestamp": time.time()
             }
+            self.user_avatar_map[user_id_str] = user_info
             self.port_user_map[port] = user_id
-            print(f" User {user_id} → Avatar {avatar_id} (instance: {instance_id}) on port {port}")
+            logger.info(f"💾 SET_USER_AVATAR: User {user_id} → Avatar {avatar_id} (instance: {instance_id}) on port {port}")
             
-            # 保存到Redis
-            self._save_to_redis()
+            # 原子性地保存单个用户到Redis Hash（不影响其他用户）
+            if self.ENABLE_REDIS_PERSISTENCE:
+                redis = self._get_redis()
+                if redis:
+                    try:
+                        redis.hset(self.REDIS_KEY, user_id_str, json.dumps(user_info))
+                        logger.info(f"✓ Redis Hash saved for user {user_id}")
+                    except Exception as e:
+                        logger.error(f"❌ Redis save failed for user {user_id}: {e}")
     
     def get_user_port(self, user_id: int) -> int:
         """获取用户的Avatar端口"""
@@ -110,7 +134,7 @@ class AvatarSessionManager:
             return self.port_user_map.get(port)
     
     def remove_user(self, user_id: int):
-        """移除用户会话"""
+        """移除用户会话（原子性删除）"""
         with self._lock:
             user_id_str = str(user_id)
             if user_id_str in self.user_avatar_map:
@@ -118,26 +142,34 @@ class AvatarSessionManager:
                 if port and port in self.port_user_map:
                     del self.port_user_map[port]
                 del self.user_avatar_map[user_id_str]
-                print(f"  Removed session for user {user_id}")
+                logger.info(f"  Removed session for user {user_id}")
                 
-                # 保存到Redis
-                self._save_to_redis()
+                # 原子性地从Redis Hash删除（不影响其他用户）
+                if self.ENABLE_REDIS_PERSISTENCE:
+                    redis = self._get_redis()
+                    if redis:
+                        try:
+                            redis.hdel(self.REDIS_KEY, user_id_str)
+                            logger.debug(f" Removed user {user_id} from Redis Hash")
+                        except Exception as e:
+                            logger.warning(f" Failed to remove from Redis: {e}")
     
     def clear_all(self):
         """清除所有会话"""
         with self._lock:
             self.user_avatar_map.clear()
             self.port_user_map.clear()
-            print("  Cleared all avatar sessions")
+            logger.info("  Cleared all avatar sessions")
             
-            # 清除Redis中的数据
-            redis = self._get_redis()
-            if redis:
-                try:
-                    redis.delete(self.REDIS_KEY)
-                    logger.debug("  Cleared avatar mappings from Redis")
-                except Exception as e:
-                    logger.warning(f" Failed to clear Redis: {e}")
+            # 清除Redis Hash（如果启用了持久化）
+            if self.ENABLE_REDIS_PERSISTENCE:
+                redis = self._get_redis()
+                if redis:
+                    try:
+                        redis.delete(self.REDIS_KEY)
+                        logger.debug("  Cleared avatar mappings from Redis Hash")
+                    except Exception as e:
+                        logger.warning(f" Failed to clear Redis: {e}")
     
     def get_all_mappings(self):
         """获取所有用户-Avatar映射"""

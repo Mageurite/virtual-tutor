@@ -24,22 +24,33 @@ def webrtc_proxy(path):
     """Proxy WebRTC requests to user's avatar port (supports concurrent users)"""
     # 尝试获取用户信息来确定端口
     port = AVATAR_BASE_PORT  # 使用统一配置的默认端口
+    avatar_name = "unknown"
     
     try:
         current_user_email = get_jwt_identity()
         if current_user_email:
             user = User.query.filter_by(email=current_user_email).first()
             if user:
-                session_manager = get_avatar_session_manager()
-                user_port = session_manager.get_user_port(user.id)
-                if user_port is not None:
-                    port = user_port
-                    print(f" Proxying user {user.id} WebRTC to port {port}")
-                else:
-                    print(f" User {user.id} has no avatar mapping, using default port {port}")
+                # 关键修复：每次都直接从Redis Hash读取（多worker环境）
+                try:
+                    from services.redis_client import redis_client
+                    import json as json_module
+                    user_id_str = str(user.id)
+                    user_info_bytes = redis_client.hget('avatar:user_mappings', user_id_str)
+                    
+                    if user_info_bytes:
+                        user_info_str = user_info_bytes.decode('utf-8') if isinstance(user_info_bytes, bytes) else user_info_bytes
+                        user_avatar_info = json_module.loads(user_info_str)
+                        port = user_avatar_info['port']
+                        avatar_name = user_avatar_info['avatar_id']
+                        logger.info(f"🎥 WebRTC Proxy: User {user.id} → Avatar '{avatar_name}' on port {port} (path: /{path})")
+                    else:
+                        logger.warning(f"WebRTC Proxy: User {user.id} has no avatar mapping in Redis, using default port {port}")
+                except Exception as redis_err:
+                    logger.error(f"Failed to read from Redis Hash: {redis_err}, using default port {port}")
     except Exception as e:
         # 如果获取用户信息失败，使用默认端口
-        print(f"  Could not get user info, using default port: {e}")
+        logger.error(f"❌ WebRTC Proxy error: {e}, using default port {port}")
     
     webrtc_url = f"http://localhost:{port}/{path}"
     
@@ -317,11 +328,12 @@ def forward_start_avatar():
     old_avatar_info = session_manager.user_avatar_map.get(str(user.id))  # 使用字符串key
     if old_avatar_info:
         old_avatar_name = old_avatar_info['avatar_id']  # 真实avatar名称
+        old_port = old_avatar_info.get('port', 'unknown')
         
         # 如果用户切换到不同的Avatar，断开旧的连接
         if old_avatar_name != avatar_name:
             try:
-                logger.info(f"✂️ User {user.id} switching from {old_avatar_name} to {avatar_name}, disconnecting old avatar...")
+                logger.info(f"Avatar Switch: User {user.id} changing from '{old_avatar_name}' (port {old_port}) to '{avatar_name}'")
                 avatar_manager_url = get_avatar_manager_url()
                 disconnect_response = http_client.post(
                     f"{avatar_manager_url}/avatar/disconnect",
@@ -331,11 +343,13 @@ def forward_start_avatar():
                 )
                 # ⭐ 立即清除session映射，避免重复disconnect
                 session_manager.remove_user(user.id)
-                logger.info(f"✓ Disconnected user {user.id} from avatar {old_avatar_name}")
+                logger.info(f"Disconnected: User {user.id} from avatar '{old_avatar_name}' (port {old_port})")
             except Exception as e:
-                logger.warning(f"⚠️ Failed to disconnect from old avatar {old_avatar_name}: {e}")
+                logger.warning(f"Failed to disconnect from old avatar {old_avatar_name}: {e}")
                 # 即使失败也清除映射
                 session_manager.remove_user(user.id)
+        else:
+            logger.info(f"Reconnecting: User {user.id} to same avatar '{avatar_name}' (port {old_port})")
 
     try:
         # 调用Avatar Manager启动用户专属的Avatar实例
@@ -361,8 +375,9 @@ def forward_start_avatar():
             port = avatar_info.get("port")
             
             # 保存用户的Avatar端口映射（包含实例ID用于后续停止）
+            # set_user_avatar 现在会原子性地保存到Redis Hash
             session_manager.set_user_avatar(user.id, avatar_name, port, user_avatar_id)
-            logger.info(f" User {user.id} → Avatar {avatar_name} (instance: {user_avatar_id}) on port {port}")
+            logger.info(f"Avatar Started: User {user.id} → Avatar '{avatar_name}' (instance: {user_avatar_id}) on port {port}")
             
             # 判断是否是新启动的实例（连接数=1表示新实例，>1表示复用）
             connections = avatar_info.get("connections", 1)
