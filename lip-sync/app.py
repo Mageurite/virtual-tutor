@@ -120,12 +120,13 @@ async def offer(request):
     player = HumanPlayer(nerfreals[sessionid])
     audio_sender = pc.addTrack(player.audio)
     video_sender = pc.addTrack(player.video)
-    capabilities = RTCRtpSender.getCapabilities("video")
-    preferences = list(filter(lambda x: x.name == "H264", capabilities.codecs))
-    preferences += list(filter(lambda x: x.name == "VP8", capabilities.codecs))
-    preferences += list(filter(lambda x: x.name == "rtx", capabilities.codecs))
-    transceiver = pc.getTransceivers()[1]
-    transceiver.setCodecPreferences(preferences)
+    # 注释掉 codec preferences 设置，避免 aiortc 的方向设置错误
+    # capabilities = RTCRtpSender.getCapabilities("video")
+    # preferences = list(filter(lambda x: x.name == "H264", capabilities.codecs))
+    # preferences += list(filter(lambda x: x.name == "VP8", capabilities.codecs))
+    # preferences += list(filter(lambda x: x.name == "rtx", capabilities.codecs))
+    # transceiver = pc.getTransceivers()[1]
+    # transceiver.setCodecPreferences(preferences)
 
     await pc.setRemoteDescription(offer)
 
