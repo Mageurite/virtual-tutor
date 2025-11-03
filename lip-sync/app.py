@@ -147,6 +147,29 @@ async def human(request):
         params = await request.json()
 
         sessionid = params.get('sessionid',0)
+        
+        # 检查会话是否存在
+        if sessionid not in nerfreals:
+            logger.warning(f'Session {sessionid} not found in nerfreals')
+            return web.Response(
+                content_type="application/json",
+                text=json.dumps(
+                    {"code": -1, "msg": f"Session {sessionid} not found or expired"}
+                ),
+                status=404
+            )
+        
+        # 检查会话是否已初始化
+        if nerfreals[sessionid] is None:
+            logger.warning(f'Session {sessionid} is still initializing')
+            return web.Response(
+                content_type="application/json",
+                text=json.dumps(
+                    {"code": -1, "msg": f"Session {sessionid} is still initializing"}
+                ),
+                status=503
+            )
+        
         if params.get('interrupt'):
             nerfreals[sessionid].flush_talk()
 
@@ -176,6 +199,18 @@ async def interrupt_talk(request):
         params = await request.json()
 
         sessionid = params.get('sessionid',0)
+        
+        # 检查会话是否存在
+        if sessionid not in nerfreals or nerfreals[sessionid] is None:
+            logger.warning(f'Session {sessionid} not found or not initialized')
+            return web.Response(
+                content_type="application/json",
+                text=json.dumps(
+                    {"code": -1, "msg": f"Session {sessionid} not found or expired"}
+                ),
+                status=404
+            )
+        
         nerfreals[sessionid].flush_talk()
         
         return web.Response(
@@ -197,6 +232,18 @@ async def humanaudio(request):
     try:
         form= await request.post()
         sessionid = int(form.get('sessionid',0))
+        
+        # 检查会话是否存在
+        if sessionid not in nerfreals or nerfreals[sessionid] is None:
+            logger.warning(f'Session {sessionid} not found or not initialized')
+            return web.Response(
+                content_type="application/json",
+                text=json.dumps(
+                    {"code": -1, "msg": f"Session {sessionid} not found or expired"}
+                ),
+                status=404
+            )
+        
         fileobj = form["file"]
         filename=fileobj.filename
         filebytes=fileobj.file.read()
@@ -221,7 +268,19 @@ async def set_audiotype(request):
     try:
         params = await request.json()
 
-        sessionid = params.get('sessionid',0)    
+        sessionid = params.get('sessionid',0)
+        
+        # 检查会话是否存在
+        if sessionid not in nerfreals or nerfreals[sessionid] is None:
+            logger.warning(f'Session {sessionid} not found or not initialized')
+            return web.Response(
+                content_type="application/json",
+                text=json.dumps(
+                    {"code": -1, "msg": f"Session {sessionid} not found or expired"}
+                ),
+                status=404
+            )
+        
         nerfreals[sessionid].set_custom_state(params['audiotype'],params['reinit'])
 
         return web.Response(
@@ -244,6 +303,18 @@ async def record(request):
         params = await request.json()
 
         sessionid = params.get('sessionid',0)
+        
+        # 检查会话是否存在
+        if sessionid not in nerfreals or nerfreals[sessionid] is None:
+            logger.warning(f'Session {sessionid} not found or not initialized')
+            return web.Response(
+                content_type="application/json",
+                text=json.dumps(
+                    {"code": -1, "msg": f"Session {sessionid} not found or expired"}
+                ),
+                status=404
+            )
+        
         if params['type']=='start_record':
             # nerfreals[sessionid].put_msg_txt(params['text'])
             nerfreals[sessionid].start_recording()
@@ -265,15 +336,36 @@ async def record(request):
         )
 
 async def is_speaking(request):
-    params = await request.json()
+    try:
+        params = await request.json()
 
-    sessionid = params.get('sessionid',0)
-    return web.Response(
-        content_type="application/json",
-        text=json.dumps(
-            {"code": 0, "data": nerfreals[sessionid].is_speaking()}
-        ),
-    )
+        sessionid = params.get('sessionid',0)
+        
+        # 检查会话是否存在
+        if sessionid not in nerfreals or nerfreals[sessionid] is None:
+            logger.warning(f'Session {sessionid} not found or not initialized')
+            return web.Response(
+                content_type="application/json",
+                text=json.dumps(
+                    {"code": -1, "msg": f"Session {sessionid} not found or expired"}
+                ),
+                status=404
+            )
+        
+        return web.Response(
+            content_type="application/json",
+            text=json.dumps(
+                {"code": 0, "data": nerfreals[sessionid].is_speaking()}
+            ),
+        )
+    except Exception as e:
+        logger.exception('exception:')
+        return web.Response(
+            content_type="application/json",
+            text=json.dumps(
+                {"code": -1, "msg": str(e)}
+            ),
+        )
 
 async def health_check(request):
     """健康检查端点 - 用于检测 WebRTC 服务是否就绪"""
