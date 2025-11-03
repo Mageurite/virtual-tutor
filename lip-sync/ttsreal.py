@@ -119,9 +119,9 @@ class EdgeTTS(BaseTTS):
         t_start = time.time()
         logger.info(f'[EdgeTTS] Starting TTS for text: {text[:50]}...')
         
-        # 重试配置
-        max_retries = 3
-        retry_delay = 1.0
+        # 重试配置（增强网络容错）
+        max_retries = 5  # 从3次增加到5次
+        retry_delay = 1.5  # 从1秒增加到1.5秒
         
         for attempt in range(max_retries):
             try:
@@ -172,16 +172,17 @@ class EdgeTTS(BaseTTS):
                 break
                 
             except asyncio.TimeoutError:
-                logger.error(f'[EdgeTTS] ⏱️ Timeout on attempt {attempt+1}/{max_retries}')
+                logger.error(f'[EdgeTTS] ⏱️ Network Timeout on attempt {attempt+1}/{max_retries} (检查网络连接)')
                 if attempt == max_retries - 1:
-                    logger.error('[EdgeTTS] ❌ Max retries reached, TTS failed')
+                    logger.error(f'[EdgeTTS] ❌ Max retries reached after {max_retries} attempts, TTS failed due to network timeout')
                     # 发送静音作为回退
                     eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
                     self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
             except Exception as e:
-                logger.error(f'[EdgeTTS] ❌ Error on attempt {attempt+1}/{max_retries}: {e}')
+                error_type = type(e).__name__
+                logger.error(f'[EdgeTTS] ❌ {error_type} on attempt {attempt+1}/{max_retries}: {e}')
                 if attempt == max_retries - 1:
-                    logger.exception('[EdgeTTS] Max retries reached, TTS conversion failed')
+                    logger.exception(f'[EdgeTTS] ❌ Max retries reached after {max_retries} attempts, TTS conversion failed')
                     # 发送静音作为回退
                     eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
                     self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
