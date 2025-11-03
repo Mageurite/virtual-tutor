@@ -1,0 +1,18 @@
+{
+  "timestamp": "2025-10-21T15:49:12.051084",
+  "question": "Hello, how are you?",
+  "tests": {
+    "llm_only": {
+      "success": true,
+      "first_token_latency": 0.02219557762145996,
+      "total_latency": 0.024600505828857422,
+      "response_length": 92,
+      "response_text": "Sorry, your question couldn't be processed due to safety concerns. Please try rephrasing it."
+    },
+    "backend_full": {
+      "success": false,
+      "error": "HTTP 404",
+      "message": "{\n  \"msg\": \"Session not found\"\n}\n"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "timestamp": "2025-10-22T13:50:59.173223",
+  "question": "What is artificial intelligence?",
+  "tests": {
+    "echo_mode": {
+      "success": false,
+      "error": "HTTPConnectionPool(host='localhost', port=8615): Max retries exceeded with url: /human (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x7ecb5cfa3cb0>: Failed to establish a new connection: [Errno 111] Connection refused'))"
+    },
+    "full_pipeline": {
+      "success": false,
+      "error": "HTTPConnectionPool(host='localhost', port=8615): Max retries exceeded with url: /human (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x7ecb5cf67b10>: Failed to establish a new connection: [Errno 111] Connection refused'))"
+    }
+  }
+}

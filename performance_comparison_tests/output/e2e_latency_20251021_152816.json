@@ -1,0 +1,17 @@
+{
+  "timestamp": "2025-10-21T15:28:16.651831",
+  "test_message": "What is machine learning?",
+  "tests": {
+    "llm_streaming": {
+      "success": true,
+      "first_token_latency": 0.022436857223510742,
+      "ttft": 8.034706115722656e-05,
+      "total_latency": 0.025318145751953125,
+      "generation_time": 0.002881288528442383,
+      "chunk_count": 2,
+      "total_chars": 92,
+      "generation_speed": 31930.158709143565,
+      "full_response": "Sorry, your question couldn't be processed due to safety concerns. Please try rephrasing it."
+    }
+  }
+}

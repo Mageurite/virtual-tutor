@@ -1,0 +1,34 @@
+======================================================================
+端到端延迟测试报告
+======================================================================
+
+测试时间: 2024-10-21T10:30:45.123456
+测试消息: What is machine learning?
+
+----------------------------------------------------------------------
+LLM流式响应延迟测试
+----------------------------------------------------------------------
+✅ First Token延迟: 245.67 ms
+✅ TTFT (Time To First Token): 243.12 ms
+✅ 总响应时间: 1234.56 ms
+✅ 生成时间: 989.44 ms
+✅ 生成速度: 156.78 字符/秒
+   总字符数: 155
+   Chunk数量: 12
+
+响应内容:
+Machine learning is a subset of artificial intelligence (AI) that focuses on developing algorithms and statistical models that enable computers to learn from and make predictions or decisions based on data, without being explicitly programmed for each specific task...
+
+----------------------------------------------------------------------
+Backend Chat API延迟测试
+----------------------------------------------------------------------
+✅ 总延迟（端到端）: 1456.89 ms
+✅ 网络延迟: 12.34 ms
+✅ 处理延迟: 1444.55 ms
+   响应长度: 155 字符
+
+响应内容:
+Machine learning is a subset of artificial intelligence (AI) that focuses on developing algorithms and statistical models that enable computers to learn from and make predictions or decisions based on data...
+
+======================================================================
+

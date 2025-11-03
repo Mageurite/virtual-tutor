@@ -1,0 +1,30 @@
+{
+  "timestamp": "2025-10-22T14:07:46.511113",
+  "question": "What is artificial intelligence?",
+  "tests": {
+    "echo_mode": {
+      "success": true,
+      "basic_latency": 0.004349470138549805,
+      "text": "Hello, this is a test.",
+      "response": {
+        "code": -1,
+        "msg": "1"
+      },
+      "note": "Video generation happens asynchronously via WebRTC"
+    },
+    "full_pipeline": {
+      "success": true,
+      "llm_first_token": 0.7741611003875732,
+      "llm_total_time": 5.077072620391846,
+      "lipsync_latency": 0.009552240371704102,
+      "total_backend_latency": 5.0867836475372314,
+      "response_text": "Artificial Intelligence (AI) refers to the simulation of human intelligence processes by machines, especially computer systems. These processes include learning, reasoning, problem-solving, perception, and language understanding. The goal of AI is to create intelligent machines that can perform tasks that typically require human-like intelligence. This field is interdisciplinary, drawing from computer science, mathematics, psychology, linguistics, philosophy, and neuroscience, among others (Russell & Norvig, 2010).",
+      "response_length": 520,
+      "note": "Actual video playback latency includes async TTS and WebRTC transmission",
+      "estimated_tts_latency": 3.466666666666667,
+      "estimated_webrtc_latency": 0.1,
+      "estimated_buffer_latency": 0.05,
+      "estimated_total_latency": 4.3908277670542395
+    }
+  }
+}

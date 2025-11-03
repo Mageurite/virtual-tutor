@@ -1,0 +1,12 @@
+[
+  {
+    "id": "test_yongen",
+    "name": "Test Yongen",
+    "ref": "test_yongen/full_imgs/00000000.png"
+  },
+  {
+    "id": "test_two",
+    "name": "Test Two",
+    "ref": "test_two/full_imgs/00000000.png"
+  }
+]

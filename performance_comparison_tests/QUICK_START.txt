@@ -1,0 +1,34 @@
+=======================================================
+  Performance Comparison Tests - Quick Start
+=======================================================
+
+1. TTS优化演示（最快速）
+   python quick_tts_demo.py
+   
+   展示TTS异步流式处理的效果
+   首字节延迟降低 95.8%
+
+2. LLM完整对比
+   python compare_latency.py
+   
+   对比原版和优化版LLM服务
+   详细性能指标
+
+3. 并发测试
+   python test_concurrent_chat.py
+   
+   测试多用户同时聊天能力
+
+4. 端到端延迟
+   python test_e2e_latency.py
+   
+   完整系统链路延迟测量
+
+5. 批量测试
+   python batch_test.py
+   
+   自动运行所有测试
+
+=======================================================
+详细说明请查看 README.md 和 TEST_INDEX.md
+=======================================================

@@ -1,0 +1,37 @@
+======================================================================
+数字人视频响应延迟测试报告
+======================================================================
+
+测试时间: 2025-10-22T14:07:46.511113
+测试问题: What is artificial intelligence?
+
+----------------------------------------------------------------------
+Echo模式延迟测试（TTS + Lip-sync）
+----------------------------------------------------------------------
+ 请求往返时间: 4.35 ms
+   测试文本: Hello, this is a test.
+   说明: Video generation happens asynchronously via WebRTC
+
+----------------------------------------------------------------------
+完整管道延迟测试
+----------------------------------------------------------------------
+ LLM First Token: 774.16 ms
+ LLM完整响应: 5077.07 ms
+ Lip-sync接收: 9.55 ms
+ 后端总延迟: 5086.78 ms
+
+延迟估算:
+   TTS处理: 3.47 s
+   WebRTC传输: 0.10 s
+   视频缓冲: 0.05 s
+   总延迟（估算）: 4.39 s
+
+响应内容:
+Artificial Intelligence (AI) refers to the simulation of human intelligence processes by machines, especially computer systems. These processes include learning, reasoning, problem-solving, perception, and language understanding. The goal of AI is to create intelligent machines that can perform tasks that typically require human-like intelligence. This field is interdisciplinary, drawing from computer science, mathematics, psychology, linguistics, philosophy, and neuroscience, among others (Russ...
+
+======================================================================
+说明:
+- 实际用户感知延迟 = LLM First Token + TTS + WebRTC + 缓冲
+- TTS和视频生成是流式的，用户可以边生成边观看
+- 网络条件会影响WebRTC传输延迟
+======================================================================
