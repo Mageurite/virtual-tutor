@@ -27,7 +27,11 @@ def webrtc_proxy(path):
     avatar_name = "unknown"
     
     try:
+        # 正确处理optional JWT
+        from flask_jwt_extended import verify_jwt_in_request
+        verify_jwt_in_request(optional=True)
         current_user_email = get_jwt_identity()
+        
         if current_user_email:
             user = User.query.filter_by(email=current_user_email).first()
             if user:
@@ -45,12 +49,12 @@ def webrtc_proxy(path):
                         avatar_name = user_avatar_info['avatar_id']
                         logger.info(f"🎥 WebRTC Proxy: User {user.id} → Avatar '{avatar_name}' on port {port} (path: /{path})")
                     else:
-                        logger.warning(f"WebRTC Proxy: User {user.id} has no avatar mapping in Redis, using default port {port}")
+                        logger.warning(f"⚠️ WebRTC Proxy: User {user.id} has no avatar mapping in Redis, using default port {port}")
                 except Exception as redis_err:
-                    logger.error(f"Failed to read from Redis Hash: {redis_err}, using default port {port}")
+                    logger.error(f"❌ Failed to read from Redis Hash: {redis_err}, using default port {port}")
     except Exception as e:
         # 如果获取用户信息失败，使用默认端口
-        logger.error(f"❌ WebRTC Proxy error: {e}, using default port {port}")
+        logger.debug(f"WebRTC Proxy: No JWT or error: {e}, using default port {port}")
     
     webrtc_url = f"http://localhost:{port}/{path}"
     

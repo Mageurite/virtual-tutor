@@ -80,8 +80,8 @@ async def tts_inference_streaming(
     async def audio_stream():
         try:
             start_time = time.time()
-            # Edge TTS always uses default voice (ignore prompt_text from lip-sync)
-            voice = "en-US-GuyNeural"
+            # Use prompt_text as voice name if provided, otherwise use default
+            voice = prompt_text if prompt_text and prompt_text.strip() else "en-US-GuyNeural"
             print(f">>> [Stream] Generating TTS for: [{tts_text}] with voice: {voice}")
             
             # Generate complete audio first

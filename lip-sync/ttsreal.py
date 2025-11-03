@@ -112,55 +112,79 @@ class EdgeTTS(BaseTTS):
         self.audio_buffer = np.array([], dtype=np.float32)
     
     async def txt_to_audio(self, msg):
-        """异步流式TTS转换，边生成边播放"""
+        """异步流式TTS转换，边生成边播放（支持重试）"""
         voicename = self.opt.REF_FILE
         text, textevent = msg
         
         t_start = time.time()
         logger.info(f'[EdgeTTS] Starting TTS for text: {text[:50]}...')
         
-        try:
-            communicate = edge_tts.Communicate(text, voicename)
-            
-            first_chunk = True
-            chunk_count = 0
-            
-            # 流式接收音频块
-            async for chunk in communicate.stream():
-                if chunk["type"] == "audio" and self.state == State.RUNNING:
-                    chunk_data = chunk["data"]
-                    chunk_count += 1
-                    
-                    if first_chunk:
-                        elapsed = time.time() - t_start
-                        logger.info(f'[EdgeTTS] Time to first audio chunk: {elapsed:.4f}s')
-                        first_chunk = False
-                    
-                    # 立即处理这个音频块，边接收边播放
-                    await self._process_audio_chunk(chunk_data, text, textevent, 
-                                                    is_first=chunk_count==1)
-                    
-                elif chunk["type"] == "WordBoundary":
-                    pass
-            
-            # 处理缓冲区中剩余的音频
-            if len(self.audio_buffer) > 0:
-                eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
-                # 填充到chunk大小
-                padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
-                final_chunk = np.concatenate([self.audio_buffer, padding])
-                self.parent.put_audio_frame(final_chunk, eventpoint)
-                self.audio_buffer = np.array([], dtype=np.float32)
-            else:
-                # 发送结束信号
-                eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
-                self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
-            
-            total_time = time.time() - t_start
-            logger.info(f'[EdgeTTS] Total TTS time: {total_time:.4f}s, chunks: {chunk_count}')
-            
-        except Exception as e:
-            logger.exception('[EdgeTTS] Error during TTS conversion')
+        # 重试配置
+        max_retries = 3
+        retry_delay = 1.0
+        
+        for attempt in range(max_retries):
+            try:
+                if attempt > 0:
+                    logger.warning(f'[EdgeTTS] Retry attempt {attempt}/{max_retries-1}')
+                    await asyncio.sleep(retry_delay)
+                
+                communicate = edge_tts.Communicate(text, voicename)
+                
+                first_chunk = True
+                chunk_count = 0
+                
+                # 流式接收音频块
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio" and self.state == State.RUNNING:
+                        chunk_data = chunk["data"]
+                        chunk_count += 1
+                        
+                        if first_chunk:
+                            elapsed = time.time() - t_start
+                            logger.info(f'[EdgeTTS] Time to first audio chunk: {elapsed:.4f}s')
+                            first_chunk = False
+                        
+                        # 立即处理这个音频块，边接收边播放
+                        await self._process_audio_chunk(chunk_data, text, textevent, 
+                                                        is_first=chunk_count==1)
+                        
+                    elif chunk["type"] == "WordBoundary":
+                        pass
+                
+                # 成功完成，处理缓冲区中剩余的音频
+                if len(self.audio_buffer) > 0:
+                    eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                    # 填充到chunk大小
+                    padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
+                    final_chunk = np.concatenate([self.audio_buffer, padding])
+                    self.parent.put_audio_frame(final_chunk, eventpoint)
+                    self.audio_buffer = np.array([], dtype=np.float32)
+                else:
+                    # 发送结束信号
+                    eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                    self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
+                
+                total_time = time.time() - t_start
+                logger.info(f'[EdgeTTS] ✅ Total TTS time: {total_time:.4f}s, chunks: {chunk_count}')
+                
+                # 成功，跳出重试循环
+                break
+                
+            except asyncio.TimeoutError:
+                logger.error(f'[EdgeTTS] ⏱️ Timeout on attempt {attempt+1}/{max_retries}')
+                if attempt == max_retries - 1:
+                    logger.error('[EdgeTTS] ❌ Max retries reached, TTS failed')
+                    # 发送静音作为回退
+                    eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                    self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
+            except Exception as e:
+                logger.error(f'[EdgeTTS] ❌ Error on attempt {attempt+1}/{max_retries}: {e}')
+                if attempt == max_retries - 1:
+                    logger.exception('[EdgeTTS] Max retries reached, TTS conversion failed')
+                    # 发送静音作为回退
+                    eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                    self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
     
     async def _process_audio_chunk(self, chunk_data: bytes, text: str, textevent, is_first: bool):
         """处理单个音频块，立即转换并发送"""
