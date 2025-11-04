@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 @jwt_required(optional=True)  # 允许带或不带JWT
 def webrtc_proxy(path):
     """Proxy WebRTC requests to user's avatar port (supports concurrent users)"""
+    # 处理 CORS 预检请求（OPTIONS）
+    # Flask-CORS 会自动添加必要的 CORS 响应头
+    if request.method == "OPTIONS":
+        return jsonify({"status": "ok"}), 200
+    
     # 尝试获取用户信息来确定端口
     port = AVATAR_BASE_PORT  # 使用统一配置的默认端口
     avatar_name = "unknown"
