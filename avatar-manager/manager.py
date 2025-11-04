@@ -94,31 +94,59 @@ class AvatarManager:
         self.avatar_map: Dict[str, str] = {}  # 映射: real_avatar_name -> instance_id
         self.base_port = BASE_PORT
         self._lock = threading.Lock()  # 添加线程锁防止并发端口分配冲突
+        self._allocating_ports: set = set()  # 正在分配中的端口集合（防止并发冲突）
         
         logger.info(f"Avatar Manager 初始化")
         logger.info(f"  最大实例数: {self.max_instances}")
         logger.info(f"  主GPU: {self.primary_gpu}")
         logger.info(f"  起始端口: {self.base_port}")
     
-    def _allocate_port(self) -> int:
-        """分配端口（检查manager内部和系统层面的端口占用）"""
-        # 获取已在manager中注册的端口
+    def _allocate_port(self, exclude_port: Optional[int] = None) -> int:
+        """分配端口（检查manager内部和系统层面的端口占用）
+        
+        Args:
+            exclude_port: 要排除的端口（用于避免分配正在使用的端口）
+        """
+        # 获取已在manager中注册的端口（包括所有实例，无论是否运行）
         used_ports = {inst.port for inst in self.instances.values()}
+        
+        # 调试：打印所有已注册的实例信息
+        if self.instances:
+            instance_info = [(inst.avatar_id, inst.port, inst.is_running()) for inst in self.instances.values()]
+            logger.info(f"已注册实例详情: {instance_info}")
+        
+        # 合并正在分配中的端口（防止并发冲突）
+        used_ports.update(self._allocating_ports)
+        
+        # 如果有排除的端口，也加入已使用列表
+        if exclude_port is not None:
+            used_ports.add(exclude_port)
+        
+        # 添加详细日志
+        logger.info(f"端口分配检查: 已注册端口={sorted(used_ports)}, 正在分配中={sorted(self._allocating_ports)}, instances数量={len(self.instances)}")
         
         for i in range(self.max_instances):
             port = self.base_port + i
             
-            # 跳过manager内部已使用的端口
+            # 跳过已使用的端口（包括正在分配中的）
             if port in used_ports:
+                logger.debug(f"端口 {port} 已在manager中注册或正在分配中，跳过")
                 continue
             
-            # 检查系统层面端口是否真的可用
-            if self._is_port_available(port):
-                logger.debug(f"分配端口 {port} (系统检查通过)")
-                return port
-            else:
+            # 双重检查：先检查系统层面，再检查manager内部（防止并发）
+            if not self._is_port_available(port):
                 logger.warning(f"端口 {port} 在系统层面已被占用，跳过")
                 continue
+            
+            # 再次检查manager内部（防止在检查期间有新实例注册）
+            if port in {inst.port for inst in self.instances.values()} or port in self._allocating_ports:
+                logger.warning(f"端口 {port} 在二次检查时发现已被占用，跳过")
+                continue
+            
+            # 立即标记为正在分配中，防止并发时重复分配
+            self._allocating_ports.add(port)
+            logger.info(f"分配端口 {port} (系统检查通过，已标记为分配中)")
+            return port
         
         raise Exception("无可用端口")
     
@@ -133,14 +161,21 @@ class AvatarManager:
         """
         try:
             # 使用psutil检查端口是否被占用
-            for conn in psutil.net_connections(kind='inet'):
-                if conn.status == psutil.CONN_LISTEN and conn.laddr.port == port:
-                    logger.debug(f"端口 {port} 已被进程 PID {conn.pid} 占用")
-                    return False
+            connections = psutil.net_connections(kind='inet')
+            for conn in connections:
+                if conn.status == psutil.CONN_LISTEN:
+                    if conn.laddr and conn.laddr.port == port:
+                        logger.warning(f"端口 {port} 已被进程 PID {conn.pid} 占用 (状态: {conn.status})")
+                        return False
+            logger.debug(f"端口 {port} 在系统层面可用")
             return True
-        except (psutil.AccessDenied, psutil.NoSuchProcess, Exception) as e:
+        except (psutil.AccessDenied, psutil.NoSuchProcess) as e:
             # 如果检查失败，保守地认为端口不可用
-            logger.warning(f"无法检查端口 {port} 状态: {e}")
+            logger.warning(f"无法检查端口 {port} 状态 (权限问题): {e}")
+            return False
+        except Exception as e:
+            # 其他异常，记录详细信息但保守地认为端口不可用
+            logger.error(f"检查端口 {port} 状态时发生异常: {e}", exc_info=True)
             return False
     
     def _get_gpu_memory_info(self, gpu_id: int) -> Optional[dict]:
@@ -488,6 +523,17 @@ class AvatarManager:
                     if existing_instance_id in self.instances:
                         del self.instances[existing_instance_id]
             
+            # 再次检查（防止并发时两个请求都通过了第一次检查）
+            if actual_avatar_name in self.avatar_map:
+                existing_instance_id = self.avatar_map[actual_avatar_name]
+                existing_instance = self.instances.get(existing_instance_id)
+                if existing_instance and existing_instance.is_running():
+                    # 在两次检查之间，另一个线程已经创建了实例
+                    existing_instance.connections += 1
+                    existing_instance.update_activity()
+                    logger.info(f"复用现有Avatar实例（二次检查）: {existing_instance_id} (真实名称: {actual_avatar_name}, 连接数: {existing_instance.connections})")
+                    return existing_instance.get_info()
+            
             # 检查数量限制
             if len(self.instances) >= self.max_instances:
                 raise Exception(f"已达到最大限制: {self.max_instances}个Avatar")
@@ -503,6 +549,8 @@ class AvatarManager:
                 logger.warning(f"Failed to start TTS service for {tts_normalized}, proceeding anyway")
             
             # 分配资源（关键：必须在锁内分配端口）
+            # 先预占avatar_map，防止并发时重复分配
+            self.avatar_map[actual_avatar_name] = avatar_id  # 预占位置
             port = self._allocate_port()
             
             # GPU分配：如果指定了force_gpu则使用，否则自动选择最合适的GPU
@@ -555,6 +603,10 @@ class AvatarManager:
                             error_msg = ''.join(lines[-10:])  # 最后10行
                     except:
                         error_msg = "无法读取日志"
+                    # 清理预占和正在分配的端口
+                    if actual_avatar_name in self.avatar_map and self.avatar_map[actual_avatar_name] == avatar_id:
+                        del self.avatar_map[actual_avatar_name]
+                    self._allocating_ports.discard(port)
                     raise Exception(f"Avatar启动失败，查看日志: {log_file_path}\n{error_msg[:500]}")
                 
                 # 创建实例对象（保存真实Avatar名称）
@@ -565,12 +617,19 @@ class AvatarManager:
                 # 建立real_avatar_name到instance_id的映射（用于实例共享）
                 self.avatar_map[actual_avatar_name] = avatar_id
                 
+                # 从正在分配中移除端口（实例已成功创建）
+                self._allocating_ports.discard(port)
+                
                 logger.info(f" Avatar {avatar_id} 启动成功 (PID: {process.pid}, 真实名称: {actual_avatar_name})")
                 
                 return instance.get_info()
                 
             except Exception as e:
                 logger.error(f" 启动Avatar {avatar_id} 失败: {e}")
+                # 启动失败时，清理预占和正在分配的端口
+                if actual_avatar_name in self.avatar_map and self.avatar_map[actual_avatar_name] == avatar_id:
+                    del self.avatar_map[actual_avatar_name]
+                self._allocating_ports.discard(port)
                 raise
     
     def stop(self, avatar_id: str, force: bool = True):
