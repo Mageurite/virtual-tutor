@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, send_from_directory, g
+from flask import Flask, jsonify, send_from_directory, g, Response, request
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from config import Config
@@ -16,6 +16,9 @@ import sqlite3
 import os
 import logging
 import traceback
+import requests
+from datetime import datetime
+
 
 def create_app():
     """Application factory: configure app, extensions, and blueprints."""
@@ -25,6 +28,23 @@ def create_app():
     # Init extensions
     CORS(app)          # Enable CORS for all routes
     db.init_app(app)   # Bind SQLAlchemy to app
+
+    # ✅ 自动创建数据库（instance/app.db）
+    with app.app_context():
+        db_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
+        if db_uri.startswith("sqlite:///"):
+            # 提取数据库文件路径
+            db_file = db_uri.replace("sqlite:///", "")
+            db_dir = os.path.dirname(db_file) or "."
+
+            # 确保数据库目录存在（例如 instance/）
+            os.makedirs(db_dir, exist_ok=True)
+
+            # 如果数据库文件不存在，则创建
+            if not os.path.exists(db_file):
+                print(f"⚙️  Creating new database at {db_file} ...")
+                db.create_all()
+
     JWTManager(app)    # Setup JWT
     mail.init_app(app) # Setup Flask-Mail
 
@@ -35,6 +55,10 @@ def create_app():
     app.register_blueprint(admin_bp, url_prefix="/api")
     app.register_blueprint(upload_bp, url_prefix="/api")
     app.register_blueprint(avatar_bp, url_prefix="/api")
+
+    from routes.chat_debug import chat_debug_bp
+    app.register_blueprint(chat_debug_bp, url_prefix="/api")
+
 
     @app.after_request
     def attach_new_token(response):
@@ -53,6 +77,59 @@ def create_app():
         """Global error handler: log traceback and return 500."""
         logging.error("Exception occurred: %s", traceback.format_exc())
         return jsonify({"msg": "Internal Server Error"}), 500
+
+    # --------------------------------------------------------
+    # 🧩 Legacy Compatibility Routes (for API_DOCUMENTATION.md)
+    # --------------------------------------------------------
+
+    @app.route("/health", methods=["GET"])
+    def legacy_health():
+        """Legacy alias for `/api/health` used in older frontends or docs."""
+        return jsonify({
+            "status": "healthy",
+            "timestamp": datetime.utcnow().isoformat()
+        }), 200
+
+    @app.route("/chat/stream", methods=["POST"])
+    def legacy_chat_stream():
+        """
+        Legacy alias for `/api/chat/stream`
+        Supports direct streaming via Server-Sent Events (SSE)
+        so that existing curl tests and old frontends keep working.
+        """
+        backend_url = "http://localhost:8100/api/chat/stream"
+        try:
+            resp = requests.post(
+                backend_url,
+                json=request.get_json(),
+                stream=True,
+                timeout=120
+            )
+            # Forward status and stream chunks directly
+            return Response(
+                resp.iter_content(chunk_size=1024),
+                content_type=resp.headers.get("content-type", "text/event-stream"),
+                status=resp.status_code
+            )
+        except Exception as e:
+            return jsonify({"error": f"Chat stream proxy failed: {str(e)}"}), 500
+
+    @app.route("/activate_model", methods=["POST"])
+    def legacy_activate_model():
+        """
+        Legacy alias for `/api/llm/activate`
+        Keeps compatibility with RAG API documentation & curl examples.
+        """
+        backend_url = "http://localhost:8100/api/llm/activate"
+        try:
+            resp = requests.post(backend_url, json=request.get_json(), timeout=30)
+            return (
+                resp.text,
+                resp.status_code,
+                [("Content-Type", resp.headers.get("content-type", "application/json"))],
+            )
+        except Exception as e:
+            return jsonify({"error": f"Model activation proxy failed: {str(e)}"}), 500
 
     return app
 

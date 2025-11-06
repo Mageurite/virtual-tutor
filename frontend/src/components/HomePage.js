@@ -6,55 +6,19 @@ import HomeChatWindow from './HomeChatWindow';
 import HomeFooter from './HomeFooter';
 import chatService from '../services/chatService';
 
-// Chat mock data
-const initialChatMessages = {
-    chat1: [
-        { id: 1, from: 'user', text: 'Hello, mentor!' },
-        { id: 2, from: 'mentor', text: 'Hello, how can I help you?' },
-        {
-            id: 3,
-            from: 'user',
-            file: {
-                name: 'example-document.pdf',
-                size: 1024000,
-                type: 'application/pdf',
-                url: '#'
-            }
-        },
-        { id: 4, from: 'mentor', text: 'I can see you uploaded a PDF document. How can I help you with it?' },
-    ],
-    chat2: [
-        { id: 1, from: 'user', text: 'This is Chat2 message.' },
-        { id: 2, from: 'mentor', text: 'Received, this is Chat2.' },
-    ],
-    chat3: [
-        { id: 1, from: 'user', text: 'Yesterday\'s conversation.' },
-        { id: 2, from: 'mentor', text: 'This is yesterday\'s message.' },
-    ],
-};
-
-// Chat metadata, including favorite status
-const initialChatMetadata = {
-    chat1: { title: 'Chat 1', subtitle: 'Recent conversation', isFavorite: false },
-    chat2: { title: 'Chat 2', subtitle: 'Important conversation', isFavorite: true },
-    chat3: { title: 'Chat 3', subtitle: 'Yesterday\'s conversation', isFavorite: false },
-};
-
 function HomePage(props) {
     const [sessions, setSessions] = useState([]);
     const [selectedChatId, setSelectedChatId] = useState(null);
     const [isDarkMode, setIsDarkMode] = useState(false);
-    const [sessionMessages, setSessionMessages] = useState({}); // { sessionId: [msg, ...] }
+    const [sessionMessages, setSessionMessages] = useState({});
     const [messages, setMessages] = useState([]);
 
     const fetchMessages = async (session_id) => {
-        // Prefer rendering from local cache if available
         if (sessionMessages[session_id]) {
             setMessages(sessionMessages[session_id]);
         } else {
             setMessages([]);
         }
-        // Sync with backend
         const res = await chatService.getMessages(session_id);
         if (res.success && Array.isArray(res.data)) {
             const msgs = res.data.map((msg, idx) => ({
@@ -68,37 +32,35 @@ function HomePage(props) {
         }
     };
 
-    // Load sessions on initial mount
     React.useEffect(() => {
         refreshSessions();
     }, []);
+
     const refreshSessions = async (autoSelectId) => {
         const res = await chatService.listSessions();
-        console.log('listSessions response', res);
         if (res.success && Array.isArray(res.data)) {
             setSessions(res.data);
             if (autoSelectId) {
                 setSelectedChatId(autoSelectId);
-                fetchMessages(autoSelectId); // Fetch messages when auto-selecting
+                fetchMessages(autoSelectId);
             } else if (!selectedChatId && res.data.length > 0) {
                 setSelectedChatId(res.data[0].id);
-                fetchMessages(res.data[0].id); // Fetch messages on first load
+                fetchMessages(res.data[0].id);
             }
         } else {
             setSessions([]);
         }
     };
-    // Create new session
+
     const handleNewChat = async () => {
         const res = await chatService.createSession('New Chat');
-        console.log('createSession response', res);
         if (res.success && res.data && res.data.session_id) {
             await refreshSessions(res.data.session_id);
         } else {
             alert(res.message || 'Failed to create new session');
         }
     };
-    // Select session
+
     const handleSelectChat = (id) => {
         setSelectedChatId(id);
         if (sessionMessages[id]) {
@@ -109,48 +71,69 @@ function HomePage(props) {
         fetchMessages(id);
     };
 
-    // Send message
+    // ✅ 流式发送消息
     const handleSendMessage = async (text) => {
         if (!selectedChatId || !text) return;
-        // 1. Insert locally immediately
+
+        // 1️⃣ 本地立即显示用户输入
         setSessionMessages(prev => {
             const prevMsgs = prev[selectedChatId] || [];
-            const newMsgs = [
-                ...prevMsgs,
-                { id: Date.now(), from: 'user', text, pending: true }
-            ];
+            const newMsgs = [...prevMsgs, { id: Date.now(), from: 'user', text }];
             setMessages(newMsgs);
             return { ...prev, [selectedChatId]: newMsgs };
         });
-        // 2. Call backend
-        const formData = new FormData();
-        formData.append('message', text);
-        formData.append('session_id', selectedChatId);
-        const res = await chatService.chat(formData);
-        // 3. Complete after receiving reply
-        if (res.success && res.data && res.data.text_output) {
-            setSessionMessages(prev => {
-                const prevMsgs = prev[selectedChatId] || [];
-                // 移除 pending
-                const filtered = prevMsgs.filter(m => !m.pending);
-                const newMsgs = [
-                    ...filtered,
-                    { id: Date.now() + 1, from: 'user', text },
-                    { id: Date.now() + 2, from: 'mentor', text: res.data.text_output }
-                ];
-                setMessages(newMsgs);
-                return { ...prev, [selectedChatId]: newMsgs };
-            });
+
+        // 2️⃣ 插入一个空的 mentor 消息（待填充流式内容）
+        const mentorMsgId = Date.now() + 1;
+        setSessionMessages(prev => {
+            const prevMsgs = prev[selectedChatId] || [];
+            const newMsgs = [...prevMsgs, { id: mentorMsgId, from: 'mentor', text: '', streaming: true }];
+            setMessages(newMsgs);
+            return { ...prev, [selectedChatId]: newMsgs };
+        });
+
+        // 3️⃣ 启动流式接口
+        try {
+            await chatService.streamChat(
+                { input: text, session_id: selectedChatId, user_id: 'frontend-user' },
+                (chunk) => {
+                    // 🔹 每次收到新片段，更新 mentor 的 text
+                    setSessionMessages(prev => {
+                        const prevMsgs = prev[selectedChatId] || [];
+                        const newMsgs = prevMsgs.map(m =>
+                            m.id === mentorMsgId ? { ...m, text: (m.text || '') + chunk } : m
+                        );
+                        setMessages(newMsgs);
+                        return { ...prev, [selectedChatId]: newMsgs };
+                    });
+                },
+                async () => {
+                    // ✅ 流结束：标记 mentor 消息完成
+                    setSessionMessages(prev => {
+                        const prevMsgs = prev[selectedChatId] || [];
+                        const newMsgs = prevMsgs.map(m =>
+                            m.id === mentorMsgId ? { ...m, streaming: false } : m
+                        );
+                        setMessages(newMsgs);
+                        return { ...prev, [selectedChatId]: newMsgs };
+                    });
+
+                    // ✅ 新增：流结束后重新获取数据库中完整历史
+                    await fetchMessages(selectedChatId);
+                },
+                (err) => {
+                    console.error('Stream error:', err);
+                    alert('Stream connection failed.');
+                }
+            );
+        } catch (err) {
+            console.error('StreamChat failed:', err);
         }
     };
 
-    // 發送文件
+
     const handleSendFile = async (fileData) => {
         if (!selectedChatId || !fileData) return;
-
-        console.log('Process file upload data:', fileData);
-
-        // 1. Insert file message locally immediately
         const fileMessage = {
             id: Date.now(),
             from: 'user',
@@ -158,51 +141,33 @@ function HomePage(props) {
                 name: fileData.fileInfo.name,
                 size: fileData.fileInfo.size,
                 type: fileData.fileInfo.type,
-                // 根据实际后端响应构建下载URL
-                url: fileData.file.file_path ?
-                    `http://160.250.71.211:37645/api/download/${fileData.file.file_id}` :
-                    '#', // 临时占位符
-                file_id: fileData.file.file_id,
-                file_path: fileData.file.file_path,
-                chunk_count: fileData.file.chunk_count
+                url: fileData.file?.file_path || '#'
             },
             pending: true
         };
-
         setSessionMessages(prev => {
             const prevMsgs = prev[selectedChatId] || [];
             const newMsgs = [...prevMsgs, fileMessage];
             setMessages(newMsgs);
             return { ...prev, [selectedChatId]: newMsgs };
         });
-
-        // 2. Remove pending status and complete file message display
         setTimeout(() => {
             setSessionMessages(prev => {
                 const prevMsgs = prev[selectedChatId] || [];
-                // 移除 pending
                 const filtered = prevMsgs.filter(m => !m.pending);
-                const newMsgs = [
-                    ...filtered,
-                    { ...fileMessage, pending: false },
-                ];
-
+                const newMsgs = [...filtered, { ...fileMessage, pending: false }];
                 setMessages(newMsgs);
                 return { ...prev, [selectedChatId]: newMsgs };
             });
-        }, 500); // 短暂延迟以显示上传状态
+        }, 500);
     };
 
-    // Handle theme switching
     const handleThemeChange = (newMode) => {
         setIsDarkMode(newMode);
-        // You can add more theme-related logic here
         document.body.style.background = newMode ? '#1a1a1a' : '#fff';
         document.body.style.color = newMode ? '#e5e5e5' : '#333';
     };
 
-
-    // Theme styles
     const themeStyles = {
         background: isDarkMode ? '#1a1a1a' : '#fff',
         color: isDarkMode ? '#e5e5e5' : '#333',
@@ -261,12 +226,23 @@ function HomePage(props) {
                 <HomeHeader themeStyles={themeStyles} onLogout={props.onLogout} />
                 <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
                     <HomeChatList themeStyles={themeStyles} />
-                    <HomeChatWindow key={selectedChatId} chatId={selectedChatId} messages={messages} themeStyles={themeStyles} />
+                    <HomeChatWindow
+                        key={selectedChatId}
+                        chatId={selectedChatId}
+                        messages={messages}
+                        themeStyles={themeStyles}
+                    />
                 </div>
-                <HomeFooter onSendMessage={handleSendMessage} onSendFile={handleSendFile} chatId={selectedChatId} onNewChat={handleNewChat} themeStyles={themeStyles} />
+                <HomeFooter
+                    onSendMessage={handleSendMessage}
+                    onSendFile={handleSendFile}
+                    chatId={selectedChatId}
+                    onNewChat={handleNewChat}
+                    themeStyles={themeStyles}
+                />
             </div>
         </div>
     );
 }
 
-export default HomePage; 
+export default HomePage;

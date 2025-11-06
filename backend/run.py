@@ -25,4 +25,4 @@ sys.excepthook = log_uncaught_exception
 
 if __name__ == '__main__':
     # Run the Flask app in debug mode, listening on all interfaces
-    app.run(debug=True, host="0.0.0.0", port=8203)
+    app.run(debug=True, host="0.0.0.0", port=8202)

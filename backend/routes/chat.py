@@ -301,3 +301,113 @@ def forward_activate_model():
 
     except requests.RequestException as e:
         return jsonify(msg="Failed to connect to model service", error=str(e)), 500
+
+@chat_bp.route("/chat/stream", methods=["POST"])
+@jwt_required()                     # 需要前端带 Authorization
+@token_in_redis_required
+@refresh_redis_only
+def chat_stream():
+    from flask import stream_with_context
+
+    data = request.get_json(silent=True) or {}
+    # 兼容两种字段名
+    user_input = data.get("input") or data.get("message")
+    session_id = data.get("session_id")
+
+    if not user_input:
+        return jsonify({"msg": "Missing input"}), 400
+    if not session_id:
+        return jsonify({"msg": "Missing session_id"}), 400
+
+    # 当前用户
+    user_email = get_jwt_identity()
+    user = User.query.filter_by(email=user_email).first()
+    if not user:
+        return jsonify({"msg": "User not found"}), 404
+
+    # 校验会话归属
+    session = Session.query.filter_by(id=session_id, user_id=user.id).first()
+    if not session:
+        return jsonify({"msg": "Session not found or not authorized"}), 404
+
+    # 先把用户消息写库（与非流式对齐）
+    user_msg = Message(session_id=session.id, role="user", content=user_input)
+    db.session.add(user_msg)
+    session.message_count += 1
+    session.updated_at = datetime.utcnow()
+    db.session.commit()
+
+    # 准备给视频模块的 sessionid（可选）
+    session_bytes = redis_client.get(f"sessionid:{user.email}")
+    try:
+        rtc_session_id = int(session_bytes)
+    except (TypeError, ValueError):
+        rtc_session_id = 1
+
+    def generate():
+        full_text = []
+        try:
+            # Ollama 流式接口（逐行 JSON）
+            # 注意：使用你本机可用的模型名称
+            with requests.post(
+                "http://localhost:11434/api/generate",
+                json={"model": "mistral-nemo:12b-instruct-2407-fp16", "prompt": user_input, "stream": True},
+                stream=True,
+                timeout=300,
+            ) as r:
+                # 记录状态
+                try:
+                    print(f"[Ollama DEBUG] status={r.status_code}", flush=True)
+                except Exception:
+                    pass
+
+                r.raise_for_status()
+                for raw_line in r.iter_lines():
+                    if not raw_line:
+                        continue
+                    try:
+                        line = raw_line.decode("utf-8")
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+
+                    # Ollama 每个增量在 "response"
+                    chunk = obj.get("response", "")
+                    if chunk:
+                        full_text.append(chunk)
+                        # 推送给前端
+                        yield f'data: {json.dumps({"token": chunk})}\n\n'
+
+                    # done = True 表示流完成
+                    if obj.get("done"):
+                        break
+        except Exception as e:
+            yield f'data: {json.dumps({"error": str(e)})}\n\n'
+        finally:
+            # 流结束后落库（assistant 完整消息）
+            final_text = "".join(full_text).strip()
+            if final_text:
+                try:
+                    assistant_msg = Message(session_id=session.id, role="assistant", content=final_text)
+                    db.session.add(assistant_msg)
+                    session.message_count += 1
+                    session.updated_at = datetime.utcnow()
+                    db.session.commit()
+                except Exception as db_e:
+                    print(f"[WARN] DB commit failed after stream: {db_e}", flush=True)
+
+                # 可选：转发给视频模型
+                try:
+                    forward_payload = {"sessionid": rtc_session_id, "text": final_text, "type": "echo"}
+                    requests.post("http://localhost:8205/human", json=forward_payload, timeout=5)
+                except Exception as fe:
+                    print(f"[WARN] Forward to video model failed: {fe}", flush=True)
+
+            # 通知前端结束
+            yield 'data: {"done": true}\n\n'
+
+    return Response(stream_with_context(generate()), mimetype="text/event-stream")
+
+
+
+
