@@ -1066,20 +1066,21 @@ function HomeSidebar({ sessions, selectedChatId, onSelectChat, onRefreshSessions
 
     if (!open) {
         // Collapsed state - Clean and minimal
+        const isDarkMode = themeStyles?.isDarkMode || false;
         return (
             <aside style={{
                 width: 56,
-                background: 'rgba(255, 255, 255, 0.95)',
+                background: isDarkMode ? 'rgba(15, 15, 30, 0.98)' : 'rgba(255, 255, 255, 0.95)',
                 backdropFilter: 'blur(20px)',
                 height: '100vh',
                 borderRadius: '24px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.04)',
+                boxShadow: isDarkMode ? '0 4px 16px rgba(0, 0, 0, 0.5)' : '0 4px 16px rgba(0, 0, 0, 0.04)',
                 transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                 margin: '16px 0 16px 16px',
-                border: '1px solid rgba(0, 0, 0, 0.05)',
+                border: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(0, 0, 0, 0.05)',
             }}>
                 <div style={{
                     height: 80,
@@ -1088,7 +1089,7 @@ function HomeSidebar({ sessions, selectedChatId, onSelectChat, onRefreshSessions
                     alignItems: 'center',
                     justifyContent: 'center',
                     width: '100%',
-                    borderBottom: '1px solid rgba(0, 0, 0, 0.05)',
+                    borderBottom: isDarkMode ? '1px solid rgba(80, 80, 120, 0.2)' : '1px solid rgba(0, 0, 0, 0.05)',
                 }}>
                     <div
                         style={{
@@ -1100,18 +1101,18 @@ function HomeSidebar({ sessions, selectedChatId, onSelectChat, onRefreshSessions
                             justifyContent: 'center',
                             cursor: 'pointer',
                             transition: 'all 0.3s ease',
-                            color: '#64748b',
+                            color: isDarkMode ? '#9ca3af' : '#64748b',
                         }}
                         onClick={() => setOpen(true)}
                         title="Expand Sidebar"
                         onMouseEnter={(e) => {
-                            e.currentTarget.style.background = 'rgba(102, 126, 234, 0.1)';
-                            e.currentTarget.style.color = '#667eea';
+                            e.currentTarget.style.background = isDarkMode ? 'rgba(76, 76, 109, 0.3)' : 'rgba(102, 126, 234, 0.1)';
+                            e.currentTarget.style.color = isDarkMode ? '#c7d2fe' : '#667eea';
                             e.currentTarget.style.transform = 'scale(1.1)';
                         }}
                         onMouseLeave={(e) => {
                             e.currentTarget.style.background = 'transparent';
-                            e.currentTarget.style.color = '#64748b';
+                            e.currentTarget.style.color = isDarkMode ? '#9ca3af' : '#64748b';
                             e.currentTarget.style.transform = 'scale(1)';
                         }}
                     >

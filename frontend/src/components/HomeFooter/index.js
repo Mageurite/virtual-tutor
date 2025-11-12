@@ -95,6 +95,7 @@ const DeleteIcon = () => (
 );
 
 function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
+    const isDarkMode = themeStyles?.isDarkMode || false;
     const [input, setInput] = useState("");
     const [listening, setListening] = useState(false);
     const [uploading, setUploading] = useState(false);
@@ -325,7 +326,7 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
     return (
         <>
         <footer style={{
-            background: 'rgba(255, 255, 255, 0.98)',
+            background: isDarkMode ? 'rgba(15, 15, 30, 0.98)' : 'rgba(255, 255, 255, 0.98)',
             backdropFilter: 'blur(20px)',
             borderRadius: '24px 24px 0 0',
             padding: '20px 32px',
@@ -333,8 +334,8 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
             alignItems: 'center',
             justifyContent: 'center',
             gap: 16,
-            boxShadow: '0 -4px 24px rgba(0, 0, 0, 0.08)',
-            borderTop: '1px solid rgba(145, 70, 255, 0.1)',
+            boxShadow: isDarkMode ? '0 -4px 24px rgba(0, 0, 0, 0.5)' : '0 -4px 24px rgba(0, 0, 0, 0.08)',
+            borderTop: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(145, 70, 255, 0.1)',
             transition: 'all 0.3s ease',
         }}>
             {/* New Chat button - Primary gradient */}
@@ -386,15 +387,15 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                     height: 48,
                     borderRadius: '50%',
                     background: listening 
-                        ? 'rgba(102, 126, 234, 0.1)'
-                        : '#F9FAFB',
+                        ? (isDarkMode ? 'rgba(76, 76, 109, 0.3)' : 'rgba(102, 126, 234, 0.1)')
+                        : (isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB'),
                     border: listening 
-                        ? '2px solid #667eea'
-                        : '2px solid #E5E7EB',
+                        ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #667eea')
+                        : (isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid #E5E7EB'),
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: listening ? '#667eea' : '#64748b',
+                    color: listening ? (isDarkMode ? '#c7d2fe' : '#667eea') : (isDarkMode ? '#9ca3af' : '#64748b'),
                     boxShadow: 'none',
                     cursor: uploading ? 'not-allowed' : 'pointer',
                     transition: 'all 0.2s ease',
@@ -403,16 +404,16 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 title={listening ? 'Listening...' : 'Voice Input'}
                 onMouseEnter={(e) => {
                     if (!listening && !uploading) {
-                        e.target.style.background = 'rgba(102, 126, 234, 0.08)';
-                        e.target.style.borderColor = '#667eea';
-                        e.target.style.color = '#667eea';
+                        e.target.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(102, 126, 234, 0.08)';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(76, 76, 109, 0.5)' : '#667eea';
+                        e.target.style.color = isDarkMode ? '#c7d2fe' : '#667eea';
                     }
                 }}
                 onMouseLeave={(e) => {
                     if (!listening) {
-                        e.target.style.background = '#F9FAFB';
-                        e.target.style.borderColor = '#E5E7EB';
-                        e.target.style.color = '#64748b';
+                        e.target.style.background = isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(80, 80, 120, 0.3)' : '#E5E7EB';
+                        e.target.style.color = isDarkMode ? '#9ca3af' : '#64748b';
                     }
                 }}
             >
@@ -428,15 +429,15 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                     height: 48,
                     borderRadius: '50%',
                     background: uploading
-                        ? 'rgba(102, 126, 234, 0.1)'
-                        : '#F9FAFB',
+                        ? (isDarkMode ? 'rgba(76, 76, 109, 0.3)' : 'rgba(102, 126, 234, 0.1)')
+                        : (isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB'),
                     border: uploading
-                        ? '2px solid #667eea'
-                        : '2px solid #E5E7EB',
+                        ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #667eea')
+                        : (isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid #E5E7EB'),
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: uploading ? '#667eea' : '#64748b',
+                    color: uploading ? (isDarkMode ? '#c7d2fe' : '#667eea') : (isDarkMode ? '#9ca3af' : '#64748b'),
                     boxShadow: 'none',
                     cursor: uploading ? 'not-allowed' : 'pointer',
                     position: 'relative',
@@ -445,16 +446,16 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 title={uploading ? `Uploading... ${uploadProgress}%` : 'Upload Document'}
                 onMouseEnter={(e) => {
                     if (!uploading) {
-                        e.target.style.background = 'rgba(102, 126, 234, 0.08)';
-                        e.target.style.borderColor = '#667eea';
-                        e.target.style.color = '#667eea';
+                        e.target.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(102, 126, 234, 0.08)';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(76, 76, 109, 0.5)' : '#667eea';
+                        e.target.style.color = isDarkMode ? '#c7d2fe' : '#667eea';
                     }
                 }}
                 onMouseLeave={(e) => {
                     if (!uploading) {
-                        e.target.style.background = '#F9FAFB';
-                        e.target.style.borderColor = '#E5E7EB';
-                        e.target.style.color = '#64748b';
+                        e.target.style.background = isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(80, 80, 120, 0.3)' : '#E5E7EB';
+                        e.target.style.color = isDarkMode ? '#9ca3af' : '#64748b';
                     }
                 }}
             >
@@ -488,15 +489,15 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                     height: 48,
                     borderRadius: '50%',
                     background: showUserFiles
-                        ? 'rgba(102, 126, 234, 0.1)'
-                        : '#F9FAFB',
+                        ? (isDarkMode ? 'rgba(76, 76, 109, 0.3)' : 'rgba(102, 126, 234, 0.1)')
+                        : (isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB'),
                     border: showUserFiles
-                        ? '2px solid #667eea'
-                        : '2px solid #E5E7EB',
+                        ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #667eea')
+                        : (isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid #E5E7EB'),
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: showUserFiles ? '#667eea' : '#64748b',
+                    color: showUserFiles ? (isDarkMode ? '#c7d2fe' : '#667eea') : (isDarkMode ? '#9ca3af' : '#64748b'),
                     boxShadow: 'none',
                     cursor: 'pointer',
                     position: 'relative',
@@ -505,16 +506,16 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 title="My Files"
                 onMouseEnter={(e) => {
                     if (!showUserFiles) {
-                        e.target.style.background = 'rgba(102, 126, 234, 0.08)';
-                        e.target.style.borderColor = '#667eea';
-                        e.target.style.color = '#667eea';
+                        e.target.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(102, 126, 234, 0.08)';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(76, 76, 109, 0.5)' : '#667eea';
+                        e.target.style.color = isDarkMode ? '#c7d2fe' : '#667eea';
                     }
                 }}
                 onMouseLeave={(e) => {
                     if (!showUserFiles) {
-                        e.target.style.background = '#F9FAFB';
-                        e.target.style.borderColor = '#E5E7EB';
-                        e.target.style.color = '#64748b';
+                        e.target.style.background = isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(80, 80, 120, 0.3)' : '#E5E7EB';
+                        e.target.style.color = isDarkMode ? '#9ca3af' : '#64748b';
                     }
                 }}
             >
@@ -558,16 +559,16 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 flex: 1,
                 maxWidth: 600,
                 height: 52,
-                background: '#F9FAFB',
+                background: isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB',
                 borderRadius: 26,
                 display: 'flex',
                 alignItems: 'center',
                 padding: '0 20px',
                 position: 'relative',
-                border: isFocused ? '2px solid #9146FF' : '2px solid transparent',
+                border: isFocused ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #9146FF') : '2px solid transparent',
                 boxShadow: isFocused 
-                    ? '0 0 0 4px rgba(145, 70, 255, 0.1)'
-                    : '0 2px 8px rgba(0, 0, 0, 0.04)',
+                    ? (isDarkMode ? '0 0 0 4px rgba(76, 76, 109, 0.2)' : '0 0 0 4px rgba(145, 70, 255, 0.1)')
+                    : (isDarkMode ? '0 2px 8px rgba(0, 0, 0, 0.3)' : '0 2px 8px rgba(0, 0, 0, 0.04)'),
                 transition: 'all 0.2s ease',
             }}>
                 <input
@@ -584,7 +585,7 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                         border: 'none',
                         outline: 'none',
                         background: 'transparent',
-                        color: '#1F2937',
+                        color: isDarkMode ? '#e5e7eb' : '#1F2937',
                         fontSize: 15,
                         fontWeight: 400,
                         fontFamily: 'inherit',
@@ -627,7 +628,7 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 {input && (
                     <div style={{
                         fontSize: 11,
-                        color: '#9CA3AF',
+                        color: isDarkMode ? '#6b7280' : '#9CA3AF',
                         marginLeft: 8,
                     }}>
                         {input.length}

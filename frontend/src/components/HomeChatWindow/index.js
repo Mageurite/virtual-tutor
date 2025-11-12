@@ -1,11 +1,12 @@
 import React from 'react';
 import chatService from '../../services/chatService';
 
-function HomeChatWindow({ chatId, messages, onSendMessage }) {
+function HomeChatWindow({ chatId, messages, onSendMessage, themeStyles }) {
+    const isDarkMode = themeStyles?.isDarkMode || false;
     return (
         <div style={{
             flex: '1 1 auto',
-            background: 'rgba(255, 255, 255, 0.95)',
+            background: isDarkMode ? 'rgba(15, 15, 30, 0.95)' : 'rgba(255, 255, 255, 0.95)',
             backdropFilter: 'blur(20px)',
             borderRadius: 16,
             margin: 8,
@@ -14,8 +15,8 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
             display: 'flex',
             flexDirection: 'column',
             position: 'relative',
-            boxShadow: '0 8px 32px rgba(37, 99, 235, 0.08)',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
+            boxShadow: isDarkMode ? '0 8px 32px rgba(0, 0, 0, 0.7)' : '0 8px 32px rgba(37, 99, 235, 0.08)',
+            border: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(255, 255, 255, 0.2)',
             transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
         }}>
             {/* History messages */}
@@ -26,15 +27,19 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
                 display: 'flex', 
                 flexDirection: 'column', 
                 gap: 16,
-                background: 'linear-gradient(180deg, rgba(248, 250, 252, 0.5) 0%, rgba(255, 255, 255, 0.8) 100%)',
+                background: isDarkMode 
+                    ? 'linear-gradient(180deg, rgba(20, 20, 36, 0.5) 0%, rgba(15, 15, 30, 0.8) 100%)'
+                    : 'linear-gradient(180deg, rgba(248, 250, 252, 0.5) 0%, rgba(255, 255, 255, 0.8) 100%)',
             }}>
                 {!chatId ? (
                     <div style={{ 
                         textAlign: 'center',
                         padding: '80px 48px',
-                        background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%)',
+                        background: isDarkMode 
+                            ? 'linear-gradient(135deg, rgba(76, 76, 109, 0.15) 0%, rgba(58, 58, 92, 0.15) 100%)'
+                            : 'linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%)',
                         borderRadius: 20,
-                        border: '2px solid rgba(102, 126, 234, 0.1)',
+                        border: isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid rgba(102, 126, 234, 0.1)',
                         position: 'relative',
                         overflow: 'hidden',
                     }}>
@@ -80,21 +85,23 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
                         </div>
                         <div style={{ 
                             fontSize: 15, 
-                            color: '#64748b', 
+                            color: isDarkMode ? '#9ca3af' : '#64748b', 
                             lineHeight: 1.6,
                             maxWidth: 360,
                             margin: '0 auto',
                         }}>
-                            Click the <strong style={{ color: '#667eea' }}>+ New Chat</strong> button in the sidebar to begin your AI-powered learning journey.
+                            Click the <strong style={{ color: isDarkMode ? '#c7d2fe' : '#667eea' }}>+ New Chat</strong> button in the sidebar to begin your AI-powered learning journey.
                         </div>
                     </div>
                 ) : messages.length === 0 ? (
                     <div style={{ 
                         textAlign: 'center',
                         padding: '80px 48px',
-                        background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%)',
+                        background: isDarkMode 
+                            ? 'linear-gradient(135deg, rgba(76, 76, 109, 0.15) 0%, rgba(58, 58, 92, 0.15) 100%)'
+                            : 'linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%)',
                         borderRadius: 20,
-                        border: '2px solid rgba(102, 126, 234, 0.1)',
+                        border: isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid rgba(102, 126, 234, 0.1)',
                         position: 'relative',
                         overflow: 'hidden',
                     }}>
@@ -131,7 +138,7 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
                         </div>
                         <div style={{ 
                             fontSize: 15, 
-                            color: '#64748b', 
+                            color: isDarkMode ? '#9ca3af' : '#64748b', 
                             lineHeight: 1.6,
                             maxWidth: 380,
                             margin: '0 auto 32px',
@@ -156,11 +163,11 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
                                     key={i} 
                                     style={{
                                         padding: '8px 16px',
-                                        background: 'rgba(255, 255, 255, 0.8)',
-                                        border: '1px solid rgba(102, 126, 234, 0.2)',
+                                        background: isDarkMode ? 'rgba(30, 30, 50, 0.8)' : 'rgba(255, 255, 255, 0.8)',
+                                        border: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(102, 126, 234, 0.2)',
                                         borderRadius: 20,
                                         fontSize: 13,
-                                        color: '#667eea',
+                                        color: isDarkMode ? '#c7d2fe' : '#667eea',
                                         fontWeight: 600,
                                         cursor: 'pointer',
                                         transition: 'all 0.3s ease',
@@ -171,12 +178,12 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
                                         }
                                     }}
                                     onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = 'rgba(102, 126, 234, 0.1)';
+                                        e.currentTarget.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.9)' : 'rgba(102, 126, 234, 0.1)';
                                         e.currentTarget.style.transform = 'translateY(-2px)';
-                                        e.currentTarget.style.boxShadow = '0 4px 12px rgba(102, 126, 234, 0.15)';
+                                        e.currentTarget.style.boxShadow = isDarkMode ? '0 4px 12px rgba(76, 76, 109, 0.3)' : '0 4px 12px rgba(102, 126, 234, 0.15)';
                                     }}
                                     onMouseLeave={(e) => {
-                                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.8)';
+                                        e.currentTarget.style.background = isDarkMode ? 'rgba(30, 30, 50, 0.8)' : 'rgba(255, 255, 255, 0.8)';
                                         e.currentTarget.style.transform = 'translateY(0)';
                                         e.currentTarget.style.boxShadow = 'none';
                                     }}
@@ -200,7 +207,7 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
                                 {/* 发送者标签 */}
                                 <div style={{
                                     fontSize: 11,
-                                    color: '#94a3b8',
+                                    color: isDarkMode ? '#6b7280' : '#94a3b8',
                                     fontWeight: 600,
                                     padding: '0 12px',
                                     letterSpacing: '0.5px',
@@ -212,38 +219,46 @@ function HomeChatWindow({ chatId, messages, onSendMessage }) {
                                 {/* 消息气泡 */}
                                 <div style={{
                                     background: msg.from === 'user' 
-                                        ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' 
-                                        : '#FFFFFF',
-                                    color: msg.from === 'user' ? '#FFFFFF' : '#1e293b',
+                                        ? (isDarkMode ? 'linear-gradient(135deg, #4c4c6d 0%, #3a3a5c 100%)' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)')
+                                        : (isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#FFFFFF'),
+                                    color: msg.from === 'user' ? '#FFFFFF' : (isDarkMode ? '#e5e7eb' : '#1e293b'),
                                     borderRadius: msg.from === 'user' ? '20px 20px 4px 20px' : '20px 20px 20px 4px',
                                     padding: '16px 20px',
                                     maxWidth: '75%',
                                     fontSize: '15px',
                                     lineHeight: 1.7,
                                     boxShadow: msg.from === 'user' 
-                                        ? '0 4px 20px rgba(102, 126, 234, 0.3)' 
-                                        : '0 2px 16px rgba(15, 23, 42, 0.08)',
+                                        ? (isDarkMode ? '0 4px 20px rgba(76, 76, 109, 0.5)' : '0 4px 20px rgba(102, 126, 234, 0.3)')
+                                        : (isDarkMode ? '0 2px 16px rgba(0, 0, 0, 0.5)' : '0 2px 16px rgba(15, 23, 42, 0.08)'),
                                     wordBreak: 'break-word',
                                     border: msg.from === 'user' 
                                         ? 'none' 
-                                        : '1px solid rgba(226, 232, 240, 0.8)',
+                                        : (isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(226, 232, 240, 0.8)'),
                                     transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                                     position: 'relative',
                                 }}
                                 onMouseEnter={(e) => {
                                     if (msg.from === 'user') {
-                                        e.currentTarget.style.boxShadow = '0 8px 28px rgba(102, 126, 234, 0.4)';
+                                        e.currentTarget.style.boxShadow = isDarkMode 
+                                            ? '0 8px 28px rgba(76, 76, 109, 0.6)' 
+                                            : '0 8px 28px rgba(102, 126, 234, 0.4)';
                                         e.currentTarget.style.transform = 'translateY(-2px)';
                                     } else {
-                                        e.currentTarget.style.boxShadow = '0 4px 20px rgba(15, 23, 42, 0.12)';
+                                        e.currentTarget.style.boxShadow = isDarkMode 
+                                            ? '0 4px 20px rgba(0, 0, 0, 0.6)' 
+                                            : '0 4px 20px rgba(15, 23, 42, 0.12)';
                                         e.currentTarget.style.transform = 'translateY(-1px)';
                                     }
                                 }}
                                 onMouseLeave={(e) => {
                                     if (msg.from === 'user') {
-                                        e.currentTarget.style.boxShadow = '0 4px 20px rgba(102, 126, 234, 0.3)';
+                                        e.currentTarget.style.boxShadow = isDarkMode 
+                                            ? '0 4px 20px rgba(76, 76, 109, 0.5)' 
+                                            : '0 4px 20px rgba(102, 126, 234, 0.3)';
                                     } else {
-                                        e.currentTarget.style.boxShadow = '0 2px 16px rgba(15, 23, 42, 0.08)';
+                                        e.currentTarget.style.boxShadow = isDarkMode 
+                                            ? '0 2px 16px rgba(0, 0, 0, 0.5)' 
+                                            : '0 2px 16px rgba(15, 23, 42, 0.08)';
                                     }
                                     e.currentTarget.style.transform = 'translateY(0)';
                                 }}
