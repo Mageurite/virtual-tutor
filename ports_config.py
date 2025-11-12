@@ -1,58 +1,58 @@
 # ============================================================================
-# 核心服务端口
+# Core service ports
 # ============================================================================
 
-# Backend API服务
+# Backend API service
 BACKEND_PORT = 8203
 
-# Frontend React应用
+# Frontend React app
 FRONTEND_PORT = 3000
 
 # ============================================================================
-# AI服务端口
+# AI service ports
 # ============================================================================
 
-# LLM服务（优化版，推荐使用）
+# LLM service (optimized, recommended)
 LLM_PORT = 8611
-# LLM服务（原版，备用）
+# LLM service (original, fallback)
 LLM_PORT_ORIGINAL = 8610
 
-# RAG服务
+# RAG service
 RAG_PORT = 8602
 
-# Milvus向量数据库（RAG使用）
+# Milvus vector database (used by RAG)
 MILVUS_PORT = 9090
 
 # ============================================================================
-# Avatar相关服务端口
+# Avatar-related service ports
 # ============================================================================
 
-# Avatar Manager API服务
+# Avatar Manager API service
 AVATAR_MANAGER_API_PORT = 8607
 
-# Avatar起始端口（Avatar实例会从此端口开始分配）
+# Avatar base port (instances are assigned starting from this port)
 AVATAR_BASE_PORT = 8615
 
-# Live Server（Avatar管理）
+# Live Server (Avatar management)
 LIVE_SERVER_PORT = 8606
 
 # ============================================================================
-# TTS服务端口
+# TTS service ports
 # ============================================================================
 
-# TTS服务（Edge TTS，默认）
+# TTS service (Edge TTS, default)
 TTS_PORT = 8604
 
-# TTS服务（Tacotron TTS）
+# TTS service (Tacotron TTS)
 TTS_TACOTRON_PORT = 8605
 
-# TTS服务（SoViTs TTS）
+# TTS service (SoVITS TTS)
 TTS_SOVITS_PORT = 8608
 
-# TTS服务（CosyVoice TTS）
+# TTS service (CosyVoice TTS)
 TTS_COSYVOICE_PORT = 8609
 
-# TTS模型到端口的映射（用于按需启动）
+# TTS model-to-port mapping (for on-demand startup)
 TTS_MODEL_PORTS = {
     'edgeTTS': TTS_PORT,
     'edgetts': TTS_PORT,
@@ -62,58 +62,58 @@ TTS_MODEL_PORTS = {
 }
 
 def get_tts_port_for_model(model_name: str) -> int:
-    """根据TTS模型名称获取对应的端口"""
-    # 标准化模型名称
+    """Get the corresponding port by TTS model name"""
+    # Normalize model name
     model_lower = model_name.lower()
     return TTS_MODEL_PORTS.get(model_lower, TTS_PORT)
 
 # ============================================================================
-# 基础设施端口
+# Infrastructure ports
 # ============================================================================
 
-# Redis缓存服务
+# Redis cache service
 REDIS_PORT = 6379
 
-# Ollama服务
+# Ollama service
 OLLAMA_PORT = 11434
 
 # ============================================================================
-# 辅助函数：生成服务URL
+# Helper functions: generate service URLs
 # ============================================================================
 
 def get_backend_url(host='localhost'):
-    """获取Backend API URL"""
+    """Get Backend API URL"""
     return f"http://{host}:{BACKEND_PORT}"
 
 def get_llm_url(host='localhost', use_optimized=True):
-    """获取LLM服务URL"""
+    """Get LLM service URL"""
     port = LLM_PORT if use_optimized else LLM_PORT_ORIGINAL
     return f"http://{host}:{port}"
 
 def get_rag_url(host='localhost'):
-    """获取RAG服务URL"""
+    """Get RAG service URL"""
     return f"http://{host}:{RAG_PORT}"
 
 def get_avatar_manager_url(host='localhost'):
-    """获取Avatar Manager API URL"""
+    """Get Avatar Manager API URL"""
     return f"http://{host}:{AVATAR_MANAGER_API_PORT}"
 
 def get_avatar_url(host='localhost', port=None):
-    """获取Avatar实例URL"""
+    """Get Avatar instance URL"""
     if port is None:
         port = AVATAR_BASE_PORT
     return f"http://{host}:{port}"
 
 def get_tts_url(host='localhost'):
-    """获取TTS服务URL"""
+    """Get TTS service URL"""
     return f"http://{host}:{TTS_PORT}"
 
 def get_live_server_url(host='localhost'):
-    """获取Live Server URL"""
+    """Get Live Server URL"""
     return f"http://{host}:{LIVE_SERVER_PORT}"
 
 # ============================================================================
-# 端口列表（用于检查端口占用）
+# Port list (for checking port usage)
 # ============================================================================
 
 ALL_PORTS = {

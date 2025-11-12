@@ -170,14 +170,21 @@ sleep 1
 # 8. Start Frontend
 echo "[8] Starting Frontend (port ${FRONTEND_PORT})..."
 cd "${PROJECT_ROOT}/frontend"
+# 使用BROWSER=none避免自动打开浏览器，并使用PORT环境变量
+export BROWSER=none
+export PORT=${FRONTEND_PORT}
 nohup npm start > "${LOG_DIR}/frontend.log" 2>&1 &
 FRONTEND_PID=$!
 echo "   [OK] Frontend starting (PID: $FRONTEND_PID)"
+echo "   Info: Waiting for frontend to compile (this may take 30-60 seconds)..."
 
 echo ""
 echo "===================================="
 echo "Waiting for services to start..."
 sleep 5
+# 额外等待前端服务编译完成
+echo "Waiting for frontend compilation (this may take up to 60 seconds)..."
+sleep 15
 
 echo ""
 echo "Checking Service Status..."
