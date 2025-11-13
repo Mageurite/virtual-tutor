@@ -714,11 +714,27 @@ class TacotronTTS(BaseTTS):
         }
         try:
             # Tacotron server requires prompt_wav file, use a dummy file if reffile is not available
-            if reffile and os.path.exists(reffile):
-                files = [('prompt_wav', ('prompt_wav', open(reffile, 'rb'), 'application/octet-stream'))]
+            # Support both absolute and relative paths, and filenames in ref_audio directory
+            reffile_full_path = None
+            if reffile:
+                # First check if it's an absolute or direct relative path
+                if os.path.exists(reffile):
+                    reffile_full_path = reffile
+                else:
+                    # Check if it's a filename in the ref_audio directory
+                    ref_audio_dir = os.path.join(os.path.dirname(__file__), 'ref_audio')
+                    potential_path = os.path.join(ref_audio_dir, reffile if reffile.endswith('.wav') else f'{reffile}.wav')
+                    if os.path.exists(potential_path):
+                        reffile_full_path = potential_path
+                    else:
+                        logger.warning(f"Reference audio file not found: {reffile} (tried {potential_path})")
+            
+            if reffile_full_path:
+                files = [('prompt_wav', ('prompt_wav', open(reffile_full_path, 'rb'), 'application/octet-stream'))]
             else:
                 # Create a dummy file if no reference file is provided
-                dummy_file = BytesIO(b'dummy')
+                logger.warning(f"Using dummy file for Tacotron (reffile: {reffile})")
+                dummy_file = BytesIO(b'RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00D\xac\x00\x00\x88X\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00')
                 files = [('prompt_wav', ('prompt_wav', dummy_file, 'application/octet-stream'))]
             
             res = requests.request("POST", f"{server_url}/generate", data=payload, files=files, stream=True)
@@ -743,7 +759,7 @@ class TacotronTTS(BaseTTS):
             logger.exception('tacotron')
         finally:
             # Close file if opened
-            if reffile and os.path.exists(reffile):
+            if reffile_full_path:
                 try:
                     files[0][1][1].close()
                 except:

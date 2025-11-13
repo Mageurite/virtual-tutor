@@ -4,6 +4,7 @@ import { Edit, Delete } from '@mui/icons-material';
 import adminService from '../../services/adminService';
 import { FILE_TYPES, validateFile } from '../../utils/fileTypes';
 import LoadingSpinner from '../LoadingSpinner';
+import apiConfig from '../../config';
 
 // 添加CSS动画样式
 const spinAnimation = `
@@ -296,7 +297,7 @@ function CreateEditModal({ open, onClose, onSave, columns, initialData, isEdit, 
                 throw new Error('No authentication token found');
             }
 
-            const response = await fetch('http://localhost:8203/api/upload', {
+            const response = await fetch(`${apiConfig.BACKEND_URL}/api/upload`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -1044,11 +1045,12 @@ function CreateEditModal({ open, onClose, onSave, columns, initialData, isEdit, 
     );
 }
 
-const BASE_URL = 'http://localhost:8203/';
+const BASE_URL = apiConfig.BACKEND_URL;
 const DEFAULT_AVATAR = 'https://cdn.jsdelivr.net/gh/edent/SuperTinyIcons/images/svg/user.svg';
 
-function UserTable({ themeStyles, selectedMenu, onLogout }) {
+function UserTable({ selectedMenu, onLogout, isDarkMode }) {
     const config = tableConfig[selectedMenu] || tableConfig['user'];
+    
     // Table data management for different types
     const [userTableData, setUserTableData] = useState([]);
     const [modelTableData, setModelTableData] = useState([]);
@@ -1079,12 +1081,101 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
     const [selectedFile, setSelectedFile] = useState(null);
     const [allUsers, setAllUsers] = useState([]);
 
+    // UI states
+    const [showMenu, setShowMenu] = useState(false);
+    const [imgError, setImgError] = useState(false);
+    
+    // Button hover states
+    const [hoveredEditBtn, setHoveredEditBtn] = useState(null);
+    const [hoveredDeleteBtn, setHoveredDeleteBtn] = useState(null);
+
     // User management API data
     const [loading, setLoading] = useState(false);
     const [apiError, setApiError] = useState(null);
 
     // Unified pagination statistics display
     const [totalCount, setTotalCount] = useState(0);
+
+    // 统一的主题样式配置（与HomePage保持一致）
+    const themeStyles = {
+        // 基础颜色
+        background: isDarkMode ? '#0f0f23' : '#ffffff',
+        color: isDarkMode ? '#e5e7eb' : '#0f172a',
+        
+        // 容器
+        containerBackground: isDarkMode ? 'rgba(20, 20, 36, 0.9)' : 'rgba(255, 255, 255, 0.8)',
+        containerBorder: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(255, 255, 255, 0.2)',
+        containerShadow: isDarkMode ? '0 8px 32px rgba(0, 0, 0, 0.7)' : '0 8px 32px rgba(37, 99, 235, 0.08)',
+        
+        // 卡片
+        cardBackground: isDarkMode ? 'rgba(30, 30, 50, 0.9)' : 'rgba(255, 255, 255, 0.95)',
+        cardBorder: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(37, 99, 235, 0.1)',
+        cardShadow: isDarkMode ? '0 4px 16px rgba(0, 0, 0, 0.5)' : '0 4px 16px rgba(37, 99, 235, 0.05)',
+        
+        // 表格
+        tableHeader: isDarkMode ? 'rgba(30, 30, 50, 0.95)' : 'rgba(248, 250, 252, 0.95)',
+        tableRow: isDarkMode ? 'rgba(20, 20, 36, 0.5)' : 'rgba(255, 255, 255, 0.9)',
+        tableRowHover: isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(248, 250, 252, 0.9)',
+        tableRowSelected: isDarkMode ? 'rgba(76, 76, 109, 0.6)' : 'rgba(255, 249, 225, 0.9)',
+        tableBorder: isDarkMode ? 'rgba(80, 80, 120, 0.3)' : 'rgba(226, 232, 240, 0.8)',
+        
+        // 输入框
+        inputBackground: isDarkMode ? 'rgba(30, 30, 50, 0.9)' : 'rgba(255, 255, 255, 0.95)',
+        inputBorder: isDarkMode ? 'rgba(80, 80, 120, 0.3)' : 'rgba(102, 126, 234, 0.15)',
+        inputColor: isDarkMode ? '#e5e7eb' : '#0f172a',
+        inputPlaceholder: isDarkMode ? '#6b7280' : '#94a3b8',
+        
+        // 按钮
+        buttonPrimary: isDarkMode ? 'linear-gradient(135deg, #4c4c6d 0%, #3a3a5c 100%)' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        buttonPrimaryHover: isDarkMode ? 'linear-gradient(135deg, #5c5c7d 0%, #4a4a6c 100%)' : 'linear-gradient(135deg, #7689f1 0%, #8655b2 100%)',
+        buttonSecondary: isDarkMode ? 'rgba(30, 30, 50, 0.9)' : 'rgba(255, 255, 255, 0.95)',
+        buttonText: '#ffffff',
+        buttonSecondaryText: isDarkMode ? '#e5e7eb' : '#667eea',
+        
+        // 页面按钮
+        pageBtn: (isActive) => isActive 
+            ? (isDarkMode ? 'linear-gradient(135deg, #4c4c6d 0%, #3a3a5c 100%)' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)')
+            : (isDarkMode ? 'rgba(30, 30, 50, 0.6)' : 'rgba(248, 250, 252, 0.9)'),
+        pageBtnText: (isActive) => isActive ? '#ffffff' : (isDarkMode ? '#9ca3af' : '#64748b'),
+        
+        // 工具栏
+        toolbarBg: isDarkMode ? 'rgba(15, 15, 30, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+        
+        // 创建按钮
+        createBtn: isDarkMode ? 'linear-gradient(135deg, #4c4c6d 0%, #3a3a5c 100%)' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        createBtnText: '#ffffff',
+        
+        // 标签颜色
+        tagText: '#fff',
+        tagBg: (color) => {
+            const tagColorMap = {
+                blue: '#2196f3',
+                yellow: '#FFD600',
+                green: '#4ADE80',
+                pink: '#F06292',
+                red: '#FF5252',
+                gray: '#BDBDBD'
+            };
+            return tagColorMap[color] || '#BDBDBD';
+        },
+        
+        // 编辑按钮
+        editBtn: (selected) => selected ? '#FF5252' : (isDarkMode ? '#888' : '#bbb'),
+        editBtnBg: (selected) => selected ? '#FFF0F0' : 'transparent',
+        
+        // 阴影
+        shadow: isDarkMode ? '0 8px 32px rgba(0, 0, 0, 0.7)' : '0 8px 32px rgba(37, 99, 235, 0.08)',
+        
+        // 侧边栏菜单
+        menuBackground: isDarkMode ? 'rgba(15, 15, 25, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+        menuItemBackground: isDarkMode ? 'rgba(30, 30, 50, 0.6)' : 'rgba(248, 250, 252, 0.8)',
+        menuItemHover: isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(237, 242, 247, 0.9)',
+        menuItemActive: isDarkMode ? 'linear-gradient(135deg, #4c4c6d 0%, #3a3a5c 100%)' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        menuItemText: isDarkMode ? '#e5e7eb' : '#1e293b',
+        menuItemActiveText: '#ffffff',
+        
+        isDarkMode: isDarkMode
+    };
 
     // User list query
     const fetchUserList = async () => {
@@ -1243,7 +1334,7 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                     version: m.version,
                     owner: m.owner,
                     created_at: m.created_at,
-                    tagColor: m.tag_color,
+                    tagColor: m.status?.toLowerCase() === 'active' ? 'green' : m.status?.toLowerCase() === 'inactive' ? 'yellow' : 'gray',
                     selected: m.selected
                 })));
                 // Sync total count
@@ -1499,9 +1590,7 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
         }
     }, [selectedMenu]);
 
-    // 头像与退出按钮相关 state
-    const [showMenu, setShowMenu] = useState(false);
-    const [imgError, setImgError] = useState(false);
+    // 头像与退出按钮相关
     let avatar = null;
     const userStr = localStorage.getItem('user');
     if (userStr) {
@@ -1889,7 +1978,81 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
     };
 
     return (
-        <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+        <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100vh',
+            width: '100%',
+            background: isDarkMode 
+                ? 'linear-gradient(135deg, #0f0f23 0%, #1a1a2e 100%)'
+                : 'linear-gradient(135deg, #fafbfc 0%, #f1f5f9 100%)',
+            color: themeStyles.color,
+            transition: 'all 0.5s cubic-bezier(0.4, 0, 0.2, 1)',
+            position: 'relative',
+            overflow: 'hidden',
+        }}>
+            {/* 现代化装饰背景 */}
+            <div style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                background: isDarkMode
+                    ? `
+                        radial-gradient(circle at 20% 20%, rgba(76, 76, 109, 0.15) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 80%, rgba(58, 58, 92, 0.15) 0%, transparent 50%),
+                        linear-gradient(135deg, rgba(76, 76, 109, 0.08) 0%, transparent 30%, rgba(58, 58, 92, 0.08) 100%)
+                    `
+                    : `
+                        radial-gradient(circle at 20% 20%, rgba(37, 99, 235, 0.02) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 80%, rgba(124, 58, 237, 0.02) 0%, transparent 50%),
+                        linear-gradient(135deg, rgba(37, 99, 235, 0.01) 0%, transparent 30%, rgba(124, 58, 237, 0.01) 100%)
+                    `,
+                pointerEvents: 'none',
+                zIndex: 0,
+                transition: 'all 0.5s ease',
+            }} />
+
+            {/* 网格背景 */}
+            <div style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundImage: isDarkMode
+                    ? `
+                        linear-gradient(rgba(80, 80, 120, 0.08) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(80, 80, 120, 0.08) 1px, transparent 1px)
+                    `
+                    : `
+                        linear-gradient(rgba(37, 99, 235, 0.01) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(37, 99, 235, 0.01) 1px, transparent 1px)
+                    `,
+                backgroundSize: '40px 40px',
+                opacity: isDarkMode ? 0.4 : 0.5,
+                pointerEvents: 'none',
+                zIndex: 1,
+                transition: 'all 0.5s ease',
+            }} />
+
+            {/* 主内容容器 */}
+            <div style={{
+                position: 'relative',
+                zIndex: 10,
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                background: themeStyles.containerBackground,
+                backdropFilter: 'blur(20px)',
+                borderRadius: '20px',
+                margin: '16px',
+                overflow: 'hidden',
+                boxShadow: themeStyles.containerShadow,
+                border: themeStyles.containerBorder,
+                transition: 'all 0.5s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}>
             {/* 全局加载动画 */}
             {isCreatingAvatar && (
                 <div style={{
@@ -1898,17 +2061,19 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    background: 'rgba(0, 0, 0, 0.5)',
+                    background: isDarkMode ? 'rgba(0, 0, 0, 0.7)' : 'rgba(0, 0, 0, 0.5)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    zIndex: 9999
+                    zIndex: 9999,
+                    backdropFilter: 'blur(10px)',
                 }}>
                     <div style={{
-                        background: 'white',
-                        borderRadius: '12px',
+                        background: themeStyles.cardBackground,
+                        borderRadius: '16px',
                         padding: '32px',
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+                        boxShadow: themeStyles.cardShadow,
+                        border: themeStyles.cardBorder,
                         maxWidth: '400px',
                         width: '90%'
                     }}>
@@ -1919,8 +2084,9 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                     </div>
                 </div>
             )}
-            {/* 右上角头像和退出按钮 */}
-            <div style={{ position: 'absolute', top: 24, right: 40, zIndex: 20 }}>
+            {/* 右上角头像 */}
+            <div style={{ position: 'absolute', top: 24, right: 40, zIndex: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
+                {/* 头像和退出菜单 */}
                 <div
                     style={{ position: 'relative', display: 'inline-block' }}
                     onMouseEnter={() => setShowMenu(true)}
@@ -1929,7 +2095,17 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                     <img
                         src={avatarSrc}
                         alt=""
-                        style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: '2px solid #eee', boxShadow: '0 2px 8px #eee', cursor: 'pointer', background: '#f0f0f0' }}
+                        style={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            border: isDarkMode ? '2px solid rgba(80, 80, 120, 0.5)' : '2px solid rgba(102, 126, 234, 0.3)',
+                            boxShadow: themeStyles.cardShadow,
+                            cursor: 'pointer',
+                            background: isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#f0f0f0',
+                            transition: 'all 0.3s ease',
+                        }}
                         onError={() => setImgError(true)}
                     />
                     {showMenu && (
@@ -1937,14 +2113,16 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                             position: 'absolute',
                             top: 54,
                             right: 0,
-                            background: '#fff',
-                            border: '1px solid #eee',
-                            borderRadius: 8,
-                            boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
+                            background: themeStyles.cardBackground,
+                            border: themeStyles.cardBorder,
+                            borderRadius: 12,
+                            boxShadow: themeStyles.cardShadow,
+                            backdropFilter: 'blur(20px)',
                             minWidth: 120,
                             zIndex: 10,
                             padding: '8px 0',
-                            textAlign: 'center'
+                            textAlign: 'center',
+                            transition: 'all 0.3s ease',
                         }}>
                             <button
                                 onClick={handleLogoutClick}
@@ -1952,14 +2130,20 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                                     width: '100%',
                                     padding: '10px 0',
                                     background: 'none',
-                                    color: '#1976d2',
+                                    color: isDarkMode ? '#e5e7eb' : '#667eea',
                                     border: 'none',
                                     borderRadius: 0,
                                     cursor: 'pointer',
                                     fontWeight: 500,
                                     fontSize: 16,
-                                    transition: 'background 0.2s',
+                                    transition: 'all 0.2s',
                                     outline: 'none'
+                                }}
+                                onMouseEnter={(e) => {
+                                    e.currentTarget.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.6)' : 'rgba(102, 126, 234, 0.1)';
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.background = 'none';
                                 }}
                                 onMouseDown={e => e.preventDefault()}
                             >
@@ -1970,8 +2154,23 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                 </div>
             </div>
             {/* 標題和工具欄 */}
-            <div style={{ padding: '32px 32px 0 32px', background: themeStyles.toolbarBg, display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div style={{ fontWeight: 700, fontSize: 28, marginBottom: 8 }}>{config.title}</div>
+            <div style={{
+                padding: '32px 32px 0 32px',
+                background: themeStyles.toolbarBg,
+                backdropFilter: 'blur(20px)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+                borderBottom: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(37, 99, 235, 0.1)',
+                transition: 'all 0.3s ease',
+            }}>
+                <div style={{
+                    fontWeight: 700,
+                    fontSize: 28,
+                    marginBottom: 8,
+                    color: themeStyles.color,
+                    transition: 'color 0.3s ease',
+                }}>{config.title}</div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
                     <div style={{ display: 'flex', gap: 12 }}>
                         <input
@@ -1979,14 +2178,50 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                             placeholder={selectedMenu === 'logs' ? `Search by Log ID` : `Search by ID`}
                             value={searchId}
                             onChange={e => setSearchId(e.target.value)}
-                            style={{ padding: '8px 12px', borderRadius: 6, border: `1px solid ${themeStyles.tableBorder}`, fontSize: 15, outline: 'none', minWidth: 140 }}
+                            style={{
+                                padding: '10px 16px',
+                                borderRadius: 8,
+                                border: themeStyles.inputBorder,
+                                fontSize: 15,
+                                outline: 'none',
+                                minWidth: 140,
+                                background: themeStyles.inputBackground,
+                                color: themeStyles.inputColor,
+                                backdropFilter: 'blur(10px)',
+                                transition: 'all 0.3s ease',
+                                boxShadow: 'none',
+                            }}
+                            onFocus={(e) => {
+                                e.currentTarget.style.boxShadow = isDarkMode ? '0 0 0 2px rgba(76, 76, 109, 0.4)' : '0 0 0 2px rgba(102, 126, 234, 0.2)';
+                            }}
+                            onBlur={(e) => {
+                                e.currentTarget.style.boxShadow = 'none';
+                            }}
                         />
                         <input
                             type="text"
                             placeholder={selectedMenu === 'logs' ? `Search by Email/Action` : `Filter by Info`}
                             value={searchInfo}
                             onChange={e => setSearchInfo(e.target.value)}
-                            style={{ padding: '8px 12px', borderRadius: 6, border: `1px solid ${themeStyles.tableBorder}`, fontSize: 15, outline: 'none', minWidth: 140 }}
+                            style={{
+                                padding: '10px 16px',
+                                borderRadius: 8,
+                                border: themeStyles.inputBorder,
+                                fontSize: 15,
+                                outline: 'none',
+                                minWidth: 140,
+                                background: themeStyles.inputBackground,
+                                color: themeStyles.inputColor,
+                                backdropFilter: 'blur(10px)',
+                                transition: 'all 0.3s ease',
+                                boxShadow: 'none',
+                            }}
+                            onFocus={(e) => {
+                                e.currentTarget.style.boxShadow = isDarkMode ? '0 0 0 2px rgba(76, 76, 109, 0.4)' : '0 0 0 2px rgba(102, 126, 234, 0.2)';
+                            }}
+                            onBlur={(e) => {
+                                e.currentTarget.style.boxShadow = 'none';
+                            }}
                         />
                     </div>
                     {selectedMenu !== 'logs' && (
@@ -1996,7 +2231,7 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                                     <label htmlFor="file-upload" style={{
                                         display: 'inline-block',
                                         padding: '8px 16px',
-                                        background: uploadingFile ? '#e0e0e0' : '#4CAF50',
+                                        background: uploadingFile ? '#e0e0e0' : 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
                                         color: '#fff',
                                         borderRadius: 8,
                                         cursor: uploadingFile ? 'not-allowed' : 'pointer',
@@ -2035,13 +2270,32 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                                 // 模型管理界面不显示创建按钮
                                 null
                             ) : (
-                                <Button
-                                    variant="contained"
-                                    style={{ background: themeStyles.createBtn, color: themeStyles.createBtnText, fontWeight: 700, borderRadius: 8, fontSize: 16, padding: '8px 28px' }}
+                                <button
                                     onClick={handleCreateNew}
+                                    style={{
+                                        background: themeStyles.createBtn,
+                                        color: themeStyles.createBtnText,
+                                        fontWeight: 700,
+                                        borderRadius: 10,
+                                        fontSize: 16,
+                                        padding: '10px 32px',
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        boxShadow: isDarkMode ? '0 4px 16px rgba(76, 76, 109, 0.5)' : '0 4px 16px rgba(102, 126, 234, 0.25)',
+                                        transition: 'all 0.3s ease',
+                                        backdropFilter: 'blur(10px)',
+                                    }}
+                                    onMouseEnter={(e) => {
+                                        e.currentTarget.style.transform = 'translateY(-2px)';
+                                        e.currentTarget.style.boxShadow = isDarkMode ? '0 8px 24px rgba(76, 76, 109, 0.6)' : '0 8px 24px rgba(102, 126, 234, 0.35)';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                        e.currentTarget.style.transform = 'translateY(0)';
+                                        e.currentTarget.style.boxShadow = isDarkMode ? '0 4px 16px rgba(76, 76, 109, 0.5)' : '0 4px 16px rgba(102, 126, 234, 0.25)';
+                                    }}
                                 >
                                     Create New One
-                                </Button>
+                                </button>
                             )}
                         </div>
                     )}
@@ -2050,7 +2304,18 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
 
             {/* 信息表格 */}
             <div style={{ flex: 1, overflow: 'auto', padding: 32 }}>
-                <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, background: themeStyles.background, borderRadius: 12, boxShadow: '0 2px 12px #0001' }}>
+                <table style={{
+                    width: '100%',
+                    borderCollapse: 'separate',
+                    borderSpacing: 0,
+                    background: themeStyles.cardBackground,
+                    borderRadius: 16,
+                    boxShadow: themeStyles.cardShadow,
+                    border: themeStyles.cardBorder,
+                    overflow: 'hidden',
+                    backdropFilter: 'blur(20px)',
+                    transition: 'all 0.3s ease',
+                }}>
                     <thead>
                         <tr>
                             {config.columns.map(col => (
@@ -2074,19 +2339,21 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                             <tr
                                 key={row.id}
                                 style={{
-                                    background: row.id === selectedRow ? '#FFF9E1' : 'transparent',
-                                    transition: 'background 0.2s',
+                                    background: row.id === selectedRow ? themeStyles.tableRowSelected : themeStyles.tableRow,
+                                    transition: 'all 0.2s ease',
                                     cursor: 'pointer'
                                 }}
                                 onClick={() => handleRowSelect(row.id)}
                                 onMouseEnter={(e) => {
                                     if (row.id !== selectedRow) {
-                                        e.target.parentElement.style.background = '#f8f9fa';
+                                        e.currentTarget.style.background = themeStyles.tableRowHover;
+                                        e.currentTarget.style.transform = 'scale(1.005)';
                                     }
                                 }}
                                 onMouseLeave={(e) => {
                                     if (row.id !== selectedRow) {
-                                        e.target.parentElement.style.background = 'transparent';
+                                        e.currentTarget.style.background = themeStyles.tableRow;
+                                        e.currentTarget.style.transform = 'scale(1)';
                                     }
                                 }}
                             >
@@ -2096,6 +2363,8 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                                         borderBottom: `1px solid ${themeStyles.tableBorder}`,
                                         fontSize: 15,
                                         textAlign: 'left',
+                                        color: themeStyles.color,
+                                        transition: 'color 0.3s ease',
                                         maxWidth: selectedMenu === 'logs' && (col.key === 'operator_email' || col.key === 'target_user_email' || col.key === 'details') ? '200px' : 'auto',
                                         overflow: selectedMenu === 'logs' && (col.key === 'operator_email' || col.key === 'target_user_email' || col.key === 'details') ? 'hidden' : 'visible',
                                         textOverflow: selectedMenu === 'logs' && (col.key === 'operator_email' || col.key === 'target_user_email' || col.key === 'details') ? 'ellipsis' : 'clip',
@@ -2246,10 +2515,13 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                                                     {selectedMenu !== 'avatar' && selectedMenu !== 'logs' && (
                                                         <IconButton
                                                             style={{
-                                                                background: themeStyles.editBtnBg(row.id === selectedRow),
-                                                                color: themeStyles.editBtn(row.id === selectedRow),
-                                                                borderRadius: 8
+                                                                background: hoveredEditBtn === row.id ? 'rgba(255, 82, 82, 0.1)' : 'transparent',
+                                                                color: hoveredEditBtn === row.id ? '#FF5252' : (isDarkMode ? '#888' : '#bbb'),
+                                                                borderRadius: 8,
+                                                                transition: 'all 0.2s ease'
                                                             }}
+                                                            onMouseEnter={() => setHoveredEditBtn(row.id)}
+                                                            onMouseLeave={() => setHoveredEditBtn(null)}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 handleEdit(row.id);
@@ -2261,10 +2533,13 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                                                     {selectedMenu !== 'logs' && (
                                                         <IconButton
                                                             style={{
-                                                                background: row.id === selectedRow ? '#FFE5E5' : '#f8f9fa',
-                                                                color: row.id === selectedRow ? '#FF5252' : '#FF5252',
-                                                                borderRadius: 8
+                                                                background: hoveredDeleteBtn === row.id ? 'rgba(255, 82, 82, 0.1)' : 'transparent',
+                                                                color: hoveredDeleteBtn === row.id ? '#FF5252' : (isDarkMode ? '#888' : '#bbb'),
+                                                                borderRadius: 8,
+                                                                transition: 'all 0.2s ease'
                                                             }}
+                                                            onMouseEnter={() => setHoveredDeleteBtn(row.id)}
+                                                            onMouseLeave={() => setHoveredDeleteBtn(null)}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 handleDelete(row.id);
@@ -2284,8 +2559,24 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                 </table>
 
                 {/* 分頁欄 */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 24 }}>
-                    <div style={{ fontSize: 15, color: '#888' }}>
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginTop: 24,
+                    padding: '16px 20px',
+                    background: themeStyles.toolbarBg,
+                    backdropFilter: 'blur(20px)',
+                    borderRadius: 12,
+                    border: themeStyles.cardBorder,
+                    boxShadow: themeStyles.cardShadow,
+                    transition: 'all 0.3s ease',
+                }}>
+                    <div style={{
+                        fontSize: 15,
+                        color: isDarkMode ? '#9ca3af' : '#888',
+                        transition: 'color 0.3s ease',
+                    }}>
                         {selectedMenu === 'logs' ? (
                             totalCount > 0 ? (
                                 `Showing ${(page - 1) * resultsPerPage + 1} to ${Math.min(page * resultsPerPage, totalCount)} of ${totalCount} results`
@@ -2296,7 +2587,7 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                             `Showing ${filteredData.length === 0 ? 0 : (page - 1) * resultsPerPage + 1} to ${Math.min(page * resultsPerPage, filteredData.length)} of ${totalCount || filteredData.length} results`
                         )}
                     </div>
-                    <div style={{ display: 'flex', gap: 4 }}>
+                    <div style={{ display: 'flex', gap: 8 }}>
                         {pageCount > 0 ? (
                             Array.from({ length: pageCount }, (_, i) => (
                                 <button
@@ -2306,20 +2597,39 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                                         background: themeStyles.pageBtn(page === i + 1),
                                         color: themeStyles.pageBtnText(page === i + 1),
                                         border: 'none',
-                                        borderRadius: 6,
-                                        padding: '4px 14px',
+                                        borderRadius: 8,
+                                        padding: '8px 16px',
                                         fontWeight: 700,
                                         fontSize: 15,
                                         cursor: 'pointer',
-                                        boxShadow: page === i + 1 ? '0 2px 8px #FFD60033' : 'none',
-                                        transition: 'all 0.2s'
+                                        boxShadow: page === i + 1 
+                                            ? (isDarkMode ? '0 4px 16px rgba(76, 76, 109, 0.5)' : '0 4px 16px rgba(102, 126, 234, 0.25)')
+                                            : 'none',
+                                        transition: 'all 0.3s ease',
+                                        backdropFilter: 'blur(10px)',
+                                    }}
+                                    onMouseEnter={(e) => {
+                                        if (page !== i + 1) {
+                                            e.currentTarget.style.transform = 'translateY(-2px)';
+                                            e.currentTarget.style.boxShadow = isDarkMode ? '0 4px 16px rgba(76, 76, 109, 0.3)' : '0 4px 16px rgba(102, 126, 234, 0.15)';
+                                        }
+                                    }}
+                                    onMouseLeave={(e) => {
+                                        if (page !== i + 1) {
+                                            e.currentTarget.style.transform = 'translateY(0)';
+                                            e.currentTarget.style.boxShadow = 'none';
+                                        }
                                     }}
                                 >
                                     {i + 1}
                                 </button>
                             ))
                         ) : (
-                            <div style={{ fontSize: 15, color: '#888' }}>No data available</div>
+                            <div style={{
+                                fontSize: 15,
+                                color: isDarkMode ? '#6b7280' : '#888',
+                                transition: 'color 0.3s ease',
+                            }}>No data available</div>
                         )}
                     </div>
                 </div>
@@ -2342,56 +2652,99 @@ function UserTable({ themeStyles, selectedMenu, onLogout }) {
                 fullWidth
                 PaperProps={{
                     style: {
-                        borderRadius: 16,
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
-                        overflow: 'hidden'
+                        borderRadius: 20,
+                        boxShadow: themeStyles.containerShadow,
+                        overflow: 'hidden',
+                        background: themeStyles.cardBackground,
+                        backdropFilter: 'blur(20px)',
+                        border: themeStyles.cardBorder,
                     }
                 }}
             >
                 <DialogTitle
                     style={{
-                        background: '#fff5f5',
-                        borderBottom: '1px solid #fed7d7',
+                        background: isDarkMode ? 'rgba(139, 0, 0, 0.2)' : '#fff5f5',
+                        borderBottom: isDarkMode ? '1px solid rgba(139, 0, 0, 0.3)' : '1px solid #fed7d7',
                         padding: '20px 24px',
                         margin: 0,
                         fontSize: 18,
                         fontWeight: 600,
-                        color: '#c53030'
+                        color: isDarkMode ? '#fca5a5' : '#c53030',
+                        transition: 'all 0.3s ease',
                     }}
                 >
                     Confirm Delete
                 </DialogTitle>
-                <DialogContent style={{ padding: '24px' }}>
-                    <div style={{ fontSize: 16, color: '#333', lineHeight: 1.5 }}>
+                <DialogContent style={{
+                    padding: '24px',
+                    background: themeStyles.cardBackground,
+                }}>
+                    <div style={{
+                        fontSize: 16,
+                        color: themeStyles.color,
+                        lineHeight: 1.5,
+                        transition: 'color 0.3s ease',
+                    }}>
                         Are you sure you want to delete this record? This action cannot be undone.
                     </div>
                 </DialogContent>
-                <DialogActions style={{ padding: '16px 24px', gap: 12 }}>
-                    <Button
+                <DialogActions style={{
+                    padding: '16px 24px',
+                    gap: 12,
+                    background: isDarkMode ? 'rgba(30, 30, 50, 0.5)' : '#f8f9fa',
+                    borderTop: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid #e9ecef',
+                    transition: 'all 0.3s ease',
+                }}>
+                    <button
                         onClick={() => setDeleteModalOpen(false)}
                         style={{
-                            color: '#666',
+                            background: themeStyles.buttonSecondary,
+                            color: themeStyles.buttonSecondaryText,
                             fontWeight: 600,
-                            fontSize: 15
+                            fontSize: 15,
+                            padding: '8px 24px',
+                            borderRadius: 8,
+                            border: themeStyles.cardBorder,
+                            cursor: 'pointer',
+                            transition: 'all 0.3s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.transform = 'translateY(-2px)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.transform = 'translateY(0)';
                         }}
                     >
                         Cancel
-                    </Button>
-                    <Button
+                    </button>
+                    <button
                         onClick={handleConfirmDelete}
                         style={{
-                            background: '#FF5252',
+                            background: 'linear-gradient(135deg, #FF5252 0%, #d32f2f 100%)',
                             color: 'white',
                             fontWeight: 600,
                             fontSize: 15,
                             borderRadius: 8,
-                            padding: '8px 24px'
+                            padding: '8px 24px',
+                            border: 'none',
+                            cursor: 'pointer',
+                            boxShadow: '0 4px 16px rgba(255, 82, 82, 0.3)',
+                            transition: 'all 0.3s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.transform = 'translateY(-2px)';
+                            e.currentTarget.style.boxShadow = '0 8px 24px rgba(255, 82, 82, 0.4)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.transform = 'translateY(0)';
+                            e.currentTarget.style.boxShadow = '0 4px 16px rgba(255, 82, 82, 0.3)';
                         }}
                     >
                         Delete
-                    </Button>
+                    </button>
                 </DialogActions>
             </Dialog>
+            </div>
         </div>
     );
 }

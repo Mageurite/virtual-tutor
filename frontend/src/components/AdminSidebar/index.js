@@ -3,14 +3,43 @@ import { IconButton } from '@mui/material';
 import { Brightness4, Brightness7, Person, Settings, School, Psychology, Science, Notifications, SmartToy } from '@mui/icons-material';
 import userService from '../../services/userService';
 import authService from '../../services/authService';
+import config from '../../config';
 
-// Mock SVG/emoji icons
-const BookIcon = () => <span role="img" aria-label="book" style={{ fontSize: 24 }}>📖</span>;
-const CloseIcon = () => <span role="img" aria-label="close" style={{ fontSize: 22, color: '#EF1127' }}>❌</span>;
-const UserIcon = () => <span role="img" aria-label="user" style={{ fontSize: 28, color: '#44C408' }}>🧑</span>;
-const SunIcon = () => <span role="img" aria-label="sun" style={{ fontSize: 20, color: '#FFD700' }}>☀️</span>;
-const MoonIcon = () => <span role="img" aria-label="moon" style={{ fontSize: 20, color: '#4A90E2' }}>🌙</span>;
-const BASE_URL = 'http://localhost:8203/';
+// SVG图标组件（与HomeSidebar一致）
+const CollapseIcon = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M15 18l-6-6 6-6" stroke="#667eea" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M19 4v16" stroke="#667eea" strokeWidth="2" strokeLinecap="round"/>
+    </svg>
+);
+
+const ExpandIcon = () => (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M9 18l6-6-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+);
+
+const UserIcon = () => (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="12" cy="8" r="5" fill="currentColor"/>
+        <path d="M20 21a8 8 0 0 0-16 0" fill="currentColor"/>
+    </svg>
+);
+
+const SunIcon = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="12" cy="12" r="5" fill="currentColor"/>
+        <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="currentColor" strokeWidth="2"/>
+    </svg>
+);
+
+const MoonIcon = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor"/>
+    </svg>
+);
+
+const BASE_URL = config.BACKEND_URL;
 
 const menuItems = [
     { key: 'avatar', label: 'Avatar', icon: <SmartToy style={{ fontSize: 20 }} /> },
@@ -596,46 +625,80 @@ function UserProfileModal({ isOpen, onClose, onLogout }) {
     );
 }
 
-function AdminSidebar({ selectedMenu, onSelectMenu, onThemeChange, themeStyles, onLogout }) {
+function AdminSidebar({ selectedMenu, onSelectMenu, onLogout, isDarkMode, onThemeToggle }) {
     const [open, setOpen] = useState(true);
-    const [isDarkMode, setIsDarkMode] = useState(false);
     const [showUserProfile, setShowUserProfile] = useState(false);
+    const [logoHovered, setLogoHovered] = useState(false);
+    const [collapseHovered, setCollapseHovered] = useState(false);
+    const [expandHovered, setExpandHovered] = useState(false);
 
-    // Toggle day/night mode
-    const toggleTheme = () => {
-        const newMode = !isDarkMode;
-        setIsDarkMode(newMode);
-        if (onThemeChange) {
-            onThemeChange(newMode);
-        }
+    // 当折叠栏收起或展开时，重置所有hover状态
+    React.useEffect(() => {
+        setLogoHovered(false);
+        setCollapseHovered(false);
+        setExpandHovered(false);
+    }, [open]);
+
+    // 统一的主题样式配置
+    const themeStyles = {
+        sidebarBg: isDarkMode ? 'rgba(15, 15, 25, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+        sidebarHeaderBackground: isDarkMode ? 'rgba(20, 20, 36, 0.98)' : 'rgba(255, 255, 255, 0.98)',
+        sidebarHeaderColor: isDarkMode ? '#e5e7eb' : '#667eea',
+        sidebarActive: isDarkMode ? 'linear-gradient(135deg, #4c4c6d 0%, #3a3a5c 100%)' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        sidebarActiveText: '#ffffff',
+        sidebarText: isDarkMode ? '#e5e7eb' : '#1e293b',
+        shadow: isDarkMode ? '0 8px 32px rgba(0, 0, 0, 0.7)' : '0 8px 32px rgba(37, 99, 235, 0.08)',
+        buttonBackground: isDarkMode ? 'rgba(30, 30, 50, 0.9)' : 'rgba(255, 255, 255, 0.95)',
     };
 
     if (!open) {
-        // Collapsed state, only show book icon
+        // Collapsed state - 与 HomeSidebar 保持一致，应用主题样式
         return (
             <aside style={{
                 width: 56,
-                background: themeStyles?.sidebarBg || '#F7F9FB',
+                background: themeStyles.sidebarBg,
+                backdropFilter: 'blur(20px)',
                 height: '100vh',
-                borderRadius: '24px 0 0 24px',
+                borderRadius: '24px',
                 display: 'flex',
                 flexDirection: 'column',
-                alignItems: 'flex-start',
-                boxShadow: themeStyles?.shadow || '2px 0 8px rgba(0,0,0,0.03)',
-                transition: 'all 0.3s ease'
+                alignItems: 'center',
+                boxShadow: themeStyles.shadow,
+                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                margin: '16px 0 16px 16px',
+                border: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(0, 0, 0, 0.05)',
             }}>
                 <div style={{
-                    height: 84,
-                    borderRadius: '24px 0 0 0',
-                    background: themeStyles?.sidebarHeaderBackground || '#fff',
+                    height: 80,
+                    borderRadius: '24px 24px 0 0',
+                    background: themeStyles.sidebarHeaderBackground,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     width: '100%',
-                    transition: 'all 0.3s ease'
+                    borderBottom: isDarkMode ? '1px solid rgba(80, 80, 120, 0.2)' : '1px solid rgba(0, 0, 0, 0.05)',
+                    transition: 'all 0.3s ease',
                 }}>
-                    <div style={{ cursor: 'pointer', marginLeft: 8 }} onClick={() => setOpen(true)} title="Expand sidebar">
-                        <BookIcon />
+                    <div
+                        style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: '50%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            transition: 'all 0.3s ease',
+                            color: expandHovered ? '#667eea' : (isDarkMode ? '#94a3b8' : '#64748b'),
+                            background: expandHovered ? 'rgba(102, 126, 234, 0.1)' : 'transparent',
+                            transform: expandHovered ? 'scale(1.1)' : 'scale(1)',
+                        }}
+                        onClick={() => setOpen(true)}
+                        title="Expand Sidebar"
+                        onMouseEnter={() => setExpandHovered(true)}
+                        onMouseLeave={() => setExpandHovered(false)}
+                    >
+                        <ExpandIcon />
                     </div>
                 </div>
             </aside>
@@ -646,62 +709,148 @@ function AdminSidebar({ selectedMenu, onSelectMenu, onThemeChange, themeStyles, 
         <>
             <aside style={{
                 width: 294,
-                background: themeStyles?.sidebarBg || '#F7F9FB',
+                background: themeStyles.sidebarBg,
+                backdropFilter: 'blur(20px)',
                 height: '100vh',
-                borderRadius: '24px 0 0 24px',
+                borderRadius: '0',
                 display: 'flex',
                 flexDirection: 'column',
-                boxShadow: themeStyles?.shadow || '2px 0 8px rgba(0,0,0,0.03)',
-                transition: 'all 0.3s ease'
+                boxShadow: themeStyles.shadow,
+                transition: 'all 0.5s cubic-bezier(0.4, 0, 0.2, 1)',
+                border: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(255, 255, 255, 0.2)',
             }}>
-                {/* Top area */}
+                {/* Top area - Logo and branding (与 HomeSidebar 保持一致) */}
                 <div style={{
-                    height: 84,
-                    borderRadius: '24px 0 0 0',
-                    background: themeStyles?.sidebarHeaderBackground || '#fff',
+                    height: 80,
+                    borderRadius: '20px 20px 0 0',
+                    background: themeStyles.sidebarHeaderBackground,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '0 16px',
-                    transition: 'all 0.3s ease'
+                    padding: '0 24px',
+                    transition: 'all 0.3s ease',
+                    backdropFilter: 'blur(20px)',
+                    borderBottom: isDarkMode ? '1px solid rgba(80, 80, 120, 0.2)' : '1px solid rgba(37, 99, 235, 0.1)',
+                    position: 'relative',
+                    zIndex: 2,
                 }}>
-                    <BookIcon />
-                    <span style={{
-                        fontWeight: 700,
-                        color: themeStyles?.sidebarHeaderColor || '#E64003',
-                        fontSize: 20,
-                        transition: 'all 0.3s ease'
-                    }}>Admin</span>
-                    <div style={{ cursor: 'pointer', padding: 4, borderRadius: '50%', transition: 'background 0.2s' }} title="Close" onClick={() => setOpen(false)}>
-                        <CloseIcon />
+                    {/* Left: Brand logo and welcome message */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        {/* Brand Logo */}
+                        <div style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 10,
+                            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: logoHovered ? '0 6px 20px rgba(102, 126, 234, 0.4)' : '0 4px 16px rgba(102, 126, 234, 0.3)',
+                            transition: 'all 0.3s ease',
+                            padding: 6,
+                            transform: logoHovered ? 'scale(1.05) rotate(5deg)' : 'scale(1) rotate(0deg)',
+                            cursor: 'pointer',
+                        }}
+                        onMouseEnter={() => setLogoHovered(true)}
+                        onMouseLeave={() => setLogoHovered(false)}
+                        >
+                            <img 
+                                src="/logo192.png" 
+                                alt="Virtual Tutor Logo" 
+                                style={{ 
+                                    width: '100%', 
+                                    height: '100%', 
+                                    objectFit: 'contain' 
+                                }} 
+                            />
+                        </div>
+                        
+                        {/* Brand name and tagline */}
+                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                            <div style={{
+                                fontSize: 15,
+                                fontWeight: 700,
+                                background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                                WebkitBackgroundClip: 'text',
+                                WebkitTextFillColor: 'transparent',
+                                backgroundClip: 'text',
+                                letterSpacing: '0.5px',
+                            }}>
+                                Admin Panel
+                            </div>
+                            <div style={{
+                                fontSize: 10,
+                                color: isDarkMode ? '#94a3b8' : '#64748b',
+                                fontWeight: 500,
+                                transition: 'color 0.3s ease',
+                            }}>
+                                System Management
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Right: Collapse button */}
+                    <div 
+                        style={{ 
+                            cursor: 'pointer', 
+                            width: 40,
+                            height: 40,
+                            borderRadius: '50%', 
+                            transition: 'all 0.3s ease',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: collapseHovered ? '#667eea' : (isDarkMode ? '#94a3b8' : '#64748b'),
+                            background: collapseHovered ? 'rgba(102, 126, 234, 0.1)' : 'transparent',
+                            transform: collapseHovered ? 'scale(1.1)' : 'scale(1)',
+                        }} 
+                        title="Collapse Sidebar" 
+                        onClick={() => setOpen(false)}
+                        onMouseEnter={() => setCollapseHovered(true)}
+                        onMouseLeave={() => setCollapseHovered(false)}
+                    >
+                        <CollapseIcon />
                     </div>
                 </div>
 
                 {/* Menu items */}
-                <div style={{ flex: 1, padding: '24px 0', display: 'flex', flexDirection: 'column' }}>
+                <div style={{ flex: 1, padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {menuItems.map(item => (
                         <div
                             key={item.key}
                             onClick={() => onSelectMenu(item.key)}
                             style={{
-                                padding: '16px 32px',
-                                background: selectedMenu === item.key ? themeStyles?.sidebarActive || '#FFD600' : 'transparent',
-                                color: selectedMenu === item.key ? themeStyles?.sidebarActiveText || '#23272f' : themeStyles?.sidebarText || '#23272f',
+                                padding: '14px 20px',
+                                background: selectedMenu === item.key ? themeStyles.sidebarActive : 'transparent',
+                                color: selectedMenu === item.key ? themeStyles.sidebarActiveText : themeStyles.sidebarText,
                                 fontWeight: selectedMenu === item.key ? 700 : 500,
                                 fontSize: 16,
-                                borderRadius: selectedMenu === item.key ? '8px 0 0 8px' : 0,
+                                borderRadius: selectedMenu === item.key ? '12px' : '12px',
                                 cursor: 'pointer',
-                                marginBottom: 4,
-                                transition: 'all 0.2s',
+                                transition: 'all 0.3s ease',
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: 12
+                                gap: 12,
+                                boxShadow: selectedMenu === item.key 
+                                    ? (isDarkMode ? '0 4px 16px rgba(76, 76, 109, 0.5)' : '0 4px 16px rgba(102, 126, 234, 0.25)') 
+                                    : 'none',
+                            }}
+                            onMouseEnter={(e) => {
+                                if (selectedMenu !== item.key) {
+                                    e.currentTarget.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.6)' : 'rgba(237, 242, 247, 0.9)';
+                                }
+                            }}
+                            onMouseLeave={(e) => {
+                                if (selectedMenu !== item.key) {
+                                    e.currentTarget.style.background = 'transparent';
+                                }
                             }}
                         >
                             <span style={{
-                                color: selectedMenu === item.key ? themeStyles?.sidebarActiveText || '#23272f' : themeStyles?.sidebarText || '#23272f',
+                                color: selectedMenu === item.key ? themeStyles.sidebarActiveText : themeStyles.sidebarText,
                                 display: 'flex',
-                                alignItems: 'center'
+                                alignItems: 'center',
+                                transition: 'color 0.3s ease',
                             }}>
                                 {item.icon}
                             </span>
@@ -710,46 +859,66 @@ function AdminSidebar({ selectedMenu, onSelectMenu, onThemeChange, themeStyles, 
                     ))}
                 </div>
 
-                {/* Bottom function icons */}
-                <div style={{ padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12, marginTop: 'auto' }}>
+                {/* 底部功能区 - 与 HomeSidebar 保持一致的简洁样式 */}
+                <div style={{ 
+                    padding: '16px', 
+                    display: 'flex',
+                    flexDirection: 'row', 
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 24,
+                    marginTop: 'auto',
+                    borderTop: isDarkMode ? '1px solid rgba(80, 80, 120, 0.2)' : '1px solid rgba(37, 99, 235, 0.1)',
+                    background: isDarkMode ? 'rgba(15, 15, 30, 0.98)' : 'rgba(255, 255, 255, 0.9)',
+                    backdropFilter: 'blur(20px)',
+                    position: 'relative',
+                    zIndex: 2,
+                    borderRadius: '0 0 20px 20px',
+                }}>
+                    {/* 主题切换按钮 */}
                     <div
                         style={{
-                            background: themeStyles?.buttonBackground || '#fff',
-                            borderRadius: '50%',
-                            width: 40,
-                            height: 40,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxShadow: '0 2px 8px #E6400322',
-                            marginBottom: 2,
+                            position: 'relative',
+                            padding: 8,
                             cursor: 'pointer',
-                            transition: 'all 0.3s ease'
+                            transition: 'all 0.3s ease',
+                            color: '#64748b',
                         }}
                         title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                        onClick={toggleTheme}
+                        onClick={onThemeToggle}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.color = '#3b82f6';
+                            e.currentTarget.style.transform = 'scale(1.1)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.color = '#64748b';
+                            e.currentTarget.style.transform = 'scale(1)';
+                        }}
                     >
-                        <span style={{ fontSize: 20, color: '#E64003' }}>
-                            {isDarkMode ? <SunIcon /> : <MoonIcon />}
-                        </span>
+                        {isDarkMode ? <SunIcon /> : <MoonIcon />}
                     </div>
+
+                    {/* 用户资料按钮 */}
                     <div
                         style={{
-                            background: themeStyles?.buttonBackground || '#fff',
-                            borderRadius: '50%',
-                            width: 40,
-                            height: 40,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxShadow: '0 2px 8px #44C40822',
+                            position: 'relative',
+                            padding: 8,
                             cursor: 'pointer',
-                            transition: 'all 0.3s ease'
+                            transition: 'all 0.3s ease',
+                            color: '#64748b',
                         }}
-                        title="User profile"
+                        title="User Profile"
                         onClick={() => setShowUserProfile(true)}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.color = '#3b82f6';
+                            e.currentTarget.style.transform = 'scale(1.1)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.color = '#64748b';
+                            e.currentTarget.style.transform = 'scale(1)';
+                        }}
                     >
-                        <span style={{ fontSize: 20, color: '#44C408' }}><UserIcon /></span>
+                        <UserIcon />
                     </div>
                 </div>
             </aside>

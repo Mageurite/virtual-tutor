@@ -288,22 +288,42 @@ function AuthPage({ onLoginSuccess }) {
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
+                    minHeight: '100vh',
+                    justifyContent: 'center',
                 }}
             >
                 <Paper
-                    elevation={3}
+                    elevation={0}
                     sx={{
-                        padding: 4,
+                        padding: 6,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
                         width: '100%',
-                        borderRadius: 2,
+                        borderRadius: 4,
+                        background: 'rgba(255, 255, 255, 0.9)',
+                        backdropFilter: 'blur(20px)',
+                        border: '1px solid rgba(255, 255, 255, 0.2)',
+                        boxShadow: '0 8px 32px rgba(37, 99, 235, 0.08)',
                     }}
                 >
-                    <Typography component="h1" variant="h4" sx={{ mb: 3, color: 'primary.main' }}>
-                        Virtual Mentor System
-                    </Typography>
+                    <Box sx={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: 2, 
+                        mb: 4,
+                        background: 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                        backgroundClip: 'text',
+                    }}>
+                        <Typography component="h1" variant="h3" sx={{ 
+                            fontWeight: 700,
+                            letterSpacing: '-0.025em',
+                        }}>
+                            Virtual Mentor
+                        </Typography>
+                    </Box>
 
                     <Tabs value={tabValue} onChange={handleTabChange} sx={{ mb: 3 }}>
                         <Tab label="Login" />

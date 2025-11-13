@@ -1,6 +1,8 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import uploadService from '../../services/uploadService';
 import adminService from '../../services/adminService';
+import config from '../../config';
 
 // 允许的文档类型 - 与后端保持一致
 const ALLOWED_DOCUMENT_TYPES = [
@@ -12,21 +14,29 @@ const ALLOWED_DOCUMENT_TYPES = [
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 ];
 
-// 文件类型对应的扩展名和描述
-const FILE_TYPE_INFO = {
-    'application/pdf': { ext: '.pdf', name: 'PDF' },
-    'application/msword': { ext: '.doc', name: 'Word 97-2003' },
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { ext: '.docx', name: 'Word' },
-    'text/plain': { ext: '.txt', name: 'Text' },
-    'application/vnd.ms-excel': { ext: '.xls', name: 'Excel 97-2003' },
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { ext: '.xlsx', name: 'Excel' }
-};
-
 // 添加旋转动画样式
 const spinKeyframes = `
 @keyframes spin {
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
+}
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+@keyframes fadeIn {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+}
+@keyframes slideUp {
+    0% { 
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    100% { 
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 `;
 
@@ -40,37 +50,58 @@ if (typeof document !== 'undefined') {
     }
 }
 
+// 现代化图标组件
 const PaperPlaneIcon = () => (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13" /><path d="M22 2L15 22L11 13L2 9L22 2Z" /></svg>
-);
-const FileIcon = () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14,2 14,8 20,8" />
-        <line x1="16" y1="13" x2="8" y2="13" />
-        <line x1="16" y1="17" x2="8" y2="17" />
-        <line x1="10" y1="9" x2="8" y2="9" />
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M22 2L11 13" />
+        <path d="M22 2L15 22L11 13L2 9L22 2Z" />
     </svg>
 );
-const MicIcon = () => <span role="img" aria-label="mic" style={{ fontSize: 20, color: '#fff' }}>🎤</span>;
-const PlusIcon = () => <span role="img" aria-label="plus" style={{ fontSize: 22, color: '#fff' }}>＋</span>;
-const FolderIcon = () => <span role="img" aria-label="folder" style={{ fontSize: 20, color: '#fff' }}>📁</span>;
+
+const FileIcon = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14,2 14,8 20,8" />
+    </svg>
+);
+
+const MicIcon = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+        <line x1="12" y1="19" x2="12" y2="23" />
+        <line x1="8" y1="23" x2="16" y2="23" />
+    </svg>
+);
+
+const PlusIcon = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19" />
+        <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+);
+
+const FolderIcon = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+    </svg>
+);
 
 const DeleteIcon = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="3,6 5,6 21,6"></polyline>
         <path d="M19,6v14a2,2 0 0,1 -2,2H7a2,2 0 0,1 -2,-2V6m3,0V4a2,2 0 0,1 2,-2h4a2,2 0 0,1 2,2v2"></path>
-        <line x1="10" y1="11" x2="10" y2="17"></line>
-        <line x1="14" y1="11" x2="14" y2="17"></line>
     </svg>
 );
 
 function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
+    const isDarkMode = themeStyles?.isDarkMode || false;
     const [input, setInput] = useState("");
     const [listening, setListening] = useState(false);
-    const [progress, setProgress] = useState(1); // 1~0
     const [uploading, setUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
+    const [isTyping, setIsTyping] = useState(false);
+    const [isFocused, setIsFocused] = useState(false);
 
     const [showUserFiles, setShowUserFiles] = useState(false);
     const [userFiles, setUserFiles] = useState([]);
@@ -79,14 +110,7 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
 
     const fileInputRef = useRef();
     const recognitionRef = useRef(null);
-    const micTimeoutRef = useRef();
-    const progressAnimRef = useRef();
-    const [bars, setBars] = useState(Array(8).fill(8));
-    const audioContextRef = useRef();
-    const analyserRef = useRef();
-    const dataArrayRef = useRef();
-    const mediaStreamRef = useRef();
-    const stopListeningOnceRef = useRef(false);
+    const typingTimeoutRef = useRef();
 
     // 获取用户已上传文件
     const fetchUserFiles = async () => {
@@ -106,30 +130,27 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
         }
     };
 
-    // 删除文件
+    // Delete file
     const handleDeleteFile = async (fileName) => {
         if (!window.confirm(`Are you sure you want to delete "${fileName}"?`)) {
             return;
         }
 
-        // 设置删除状态
         setDeletingFiles(prev => new Set(prev).add(fileName));
 
         try {
             const result = await uploadService.deleteFile(fileName);
             if (result.success) {
-                // 删除成功后重新获取文件列表
                 await fetchUserFiles();
                 console.log('File deleted successfully:', fileName);
             } else {
                 console.error('Failed to delete file:', result.message);
-                alert(`Failed to delete file: ${result.message}`);
+                alert(`Delete failed: ${result.message}`);
             }
         } catch (error) {
             console.error('Error deleting file:', error);
-            alert('An error occurred while deleting the file.');
+            alert('An error occurred while deleting the file');
         } finally {
-            // 清除删除状态
             setDeletingFiles(prev => {
                 const newSet = new Set(prev);
                 newSet.delete(fileName);
@@ -151,27 +172,39 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
         if (input.trim()) {
             onSendMessage(input);
             setInput("");
+            setIsTyping(false);
         }
     };
+
+    // 處理輸入變化
+    const handleInputChange = (e) => {
+        setInput(e.target.value);
+        setIsTyping(true);
+        
+        // 清除之前的定时器
+        if (typingTimeoutRef.current) {
+            clearTimeout(typingTimeoutRef.current);
+        }
+        
+        // 设置新的定时器，2秒后取消"正在输入"状态
+        typingTimeoutRef.current = setTimeout(() => {
+            setIsTyping(false);
+        }, 2000);
+    };
+
     // 發送文件
     const handleFileClick = () => {
-        if (uploading) return; // 如果正在上传，禁止再次点击
+        if (uploading) return;
         fileInputRef.current && fileInputRef.current.click();
     };
 
-
-
-    // 提取文件上传逻辑为独立函数
+    // File upload logic
     const handleFileUpload = async (file) => {
-        // 前端验证文件类型
         if (!ALLOWED_DOCUMENT_TYPES.includes(file.type)) {
-            const allowedExtensions = Object.values(FILE_TYPE_INFO).map(info => info.ext).join(', ');
-            const allowedNames = Object.values(FILE_TYPE_INFO).map(info => info.name).join(', ');
-            alert(`Only the following document types are supported:\n${allowedNames}\nFile extensions: ${allowedExtensions}`);
+            alert(`Only the following document types are supported: PDF, Word, Excel, TXT`);
             return;
         }
 
-        // 文件大小验证 (20MB)
         const maxSize = 20 * 1024 * 1024;
         if (file.size > maxSize) {
             alert(`File size cannot exceed 20MB. Current file size: ${(file.size / 1024 / 1024).toFixed(2)}MB`);
@@ -182,55 +215,22 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
         setUploadProgress(0);
 
         try {
-            // 根据文件类型选择上传方法
             const fileType = uploadService.getFileType(file);
-
             const formData = new FormData();
             formData.append('file', file);
-            // 调试：打印文件信息
-            console.log('📁 文件详细信息:', {
-                name: file.name,
-                size: file.size,
-                type: file.type,
-                lastModified: file.lastModified,
-                constructor: file.constructor.name
-            });
-
-            // 调试：验证 FormData
-            console.log('📦 FormData 验证:');
-            for (let [key, value] of formData.entries()) {
-                if (value instanceof File) {
-                    console.log(`  ${key}:`, {
-                        name: value.name,
-                        size: value.size,
-                        type: value.type,
-                        lastModified: value.lastModified
-                    });
-                } else {
-                    console.log(`  ${key}:`, value);
-                }
-            }
 
             const token = localStorage.getItem('token');
             if (!token) {
-                throw new Error('No authentication token found');
+                throw new Error('Authentication token not found');
             }
 
-            console.log('🔑 使用的 Token:', token.substring(0, 50) + '...');
-
-            const response = await fetch('http://localhost:8203/api/upload', {
+            const response = await fetch(`${config.BACKEND_URL}/api/upload`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
                 },
                 body: formData
             });
-
-            console.log('📡 响应状态:', response.status, response.statusText);
-            console.log('📡 响应头:');
-            for (let [key, value] of response.headers.entries()) {
-                console.log(`  ${key}: ${value}`);
-            }
 
             const responseText = await response.text();
 
@@ -264,13 +264,12 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 } catch (e) {
                     result = {
                         success: false,
-                        message: `Server error: ${response.status} - ${responseText}`
+                        message: `Server error: ${response.status}`
                     };
                 }
             }
 
             if (result.success) {
-                // 调用父组件的回调函数，传递文件信息
                 onSendFile && onSendFile({
                     file: result.data,
                     fileInfo: result.fileInfo,
@@ -291,228 +290,181 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
     const handleFileChange = async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-
         await handleFileUpload(file);
-        e.target.value = ''; // 清空文件选择
+        e.target.value = '';
     };
-    // 語音輸入
+
+    // Voice input
     const handleMicClick = () => {
         if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-            alert('Current browser does not support speech recognition');
+            alert('Your browser does not support voice recognition');
             return;
         }
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!recognitionRef.current) {
             recognitionRef.current = new SpeechRecognition();
             recognitionRef.current.lang = 'en-US';
-            recognitionRef.current.continuous = true;
+            recognitionRef.current.continuous = false;
             recognitionRef.current.interimResults = false;
             recognitionRef.current.onresult = (event) => {
                 const transcript = event.results[0][0].transcript;
                 setInput(transcript);
-                stopListening();
+                setListening(false);
             };
-            recognitionRef.current.onerror = stopListening;
-            recognitionRef.current.onend = stopListening;
+            recognitionRef.current.onerror = () => setListening(false);
+            recognitionRef.current.onend = () => setListening(false);
         }
         if (listening) {
-            stopListening();
+            recognitionRef.current.stop();
+            setListening(false);
             return;
         }
         setListening(true);
-        setProgress(1);
         recognitionRef.current.start();
-        startProgressAnim();
-        micTimeoutRef.current = setTimeout(() => {
-            stopListening();
-        }, 60000);
-        stopListeningOnceRef.current = false;
     };
-    function stopListening() {
-        if (stopListeningOnceRef.current) return;
-        stopListeningOnceRef.current = true;
-        setListening(false);
-        setProgress(1);
-        if (recognitionRef.current) {
-            try { recognitionRef.current.stop(); } catch (e) { }
-        }
-        clearTimeout(micTimeoutRef.current);
-        cancelProgressAnim();
-        if (mediaStreamRef.current) {
-            mediaStreamRef.current.getTracks().forEach(track => track.stop());
-            mediaStreamRef.current = null;
-        }
-        if (audioContextRef.current) {
-            audioContextRef.current.close();
-            audioContextRef.current = null;
-        }
-        setBars(Array(8).fill(8));
-    }
-    // 進度條動畫
-    function startProgressAnim() {
-        let start = Date.now();
-        function step() {
-            const elapsed = Date.now() - start;
-            let p = Math.max(0, 1 - elapsed / 60000);
-            setProgress(p);
-            if (p > 0 && listening) {
-                progressAnimRef.current = requestAnimationFrame(step);
-            }
-        }
-        progressAnimRef.current = requestAnimationFrame(step);
-    }
-    function cancelProgressAnim() {
-        if (progressAnimRef.current) cancelAnimationFrame(progressAnimRef.current);
-    }
-    // 真實音量音波動畫
-    React.useEffect(() => {
-        let anim;
-        let closed = false;
-        function cleanup() {
-            if (closed) return;
-            closed = true;
-            anim && cancelAnimationFrame(anim);
-            if (mediaStreamRef.current) {
-                mediaStreamRef.current.getTracks().forEach(track => track.stop());
-                mediaStreamRef.current = null;
-            }
-            if (audioContextRef.current) {
-                audioContextRef.current.close();
-                audioContextRef.current = null;
-            }
-            setBars(Array(8).fill(8));
-        }
-        if (listening) {
-            navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
-                mediaStreamRef.current = stream;
-                audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
-                const source = audioContextRef.current.createMediaStreamSource(stream);
-                analyserRef.current = audioContextRef.current.createAnalyser();
-                analyserRef.current.fftSize = 64;
-                source.connect(analyserRef.current);
-                dataArrayRef.current = new Uint8Array(analyserRef.current.frequencyBinCount);
-                function animate() {
-                    analyserRef.current.getByteFrequencyData(dataArrayRef.current);
-                    const chunk = Math.floor(dataArrayRef.current.length / 8);
-                    const barsData = Array(8).fill(0).map((_, i) => {
-                        const start = i * chunk;
-                        const end = start + chunk;
-                        const avg = dataArrayRef.current.slice(start, end).reduce((a, b) => a + b, 0) / chunk;
-                        return 8 + Math.min(avg * 0.8, 24); // 限制最大高度 32px
-                    });
-                    setBars(barsData);
-                    anim = requestAnimationFrame(animate);
-                }
-                anim = requestAnimationFrame(animate);
-            });
-        } else {
-            cleanup();
-        }
-        return cleanup;
-    }, [listening]);
+
     return (
+        <>
         <footer style={{
-            height: 96,
-            background: themeStyles?.footerBackground || '#F0F0F0',
-            borderRadius: 24,
-            margin: 8,
+            background: isDarkMode ? 'rgba(15, 15, 30, 0.98)' : 'rgba(255, 255, 255, 0.98)',
+            backdropFilter: 'blur(20px)',
+            borderRadius: '24px 24px 0 0',
+            padding: '20px 32px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '0 32px',
-            gap: 12,
-            boxShadow: themeStyles?.shadow || '0 4px 24px #0004',
-            transition: 'all 0.3s ease'
+            gap: 16,
+            boxShadow: isDarkMode ? '0 -4px 24px rgba(0, 0, 0, 0.5)' : '0 -4px 24px rgba(0, 0, 0, 0.08)',
+            borderTop: isDarkMode ? '1px solid rgba(80, 80, 120, 0.3)' : '1px solid rgba(145, 70, 255, 0.1)',
+            transition: 'all 0.3s ease',
         }}>
-            {/* New Chat 柔和藍灰色大圓角按鈕 */}
-            <button onClick={onNewChat} style={{
-                height: 48,
-                minWidth: 120,
-                background: 'linear-gradient(90deg, #5A6BFF 0%, #6BCBFF 100%)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: 32,
-                fontSize: 16,
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                padding: '0 24px',
-                boxShadow: '0 2px 8px #5A6BFF22',
-                cursor: 'pointer',
-                transition: 'all 0.2s'
-            }}>
-                <PlusIcon /> New Chat
-            </button>
-
-
-            {/* 麥克風按鈕外圍進度條 */}
-            <div style={{ position: 'relative', width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="54" height="54" style={{ position: 'absolute', top: 0, left: 0 }}>
-                    <circle
-                        cx="27" cy="27" r="25"
-                        stroke={progress > 0.66 ? '#4ADE80' : progress > 0.33 ? '#FFD600' : '#FF4D4F'}
-                        strokeWidth="4"
-                        fill="none"
-                        strokeDasharray={2 * Math.PI * 25}
-                        strokeDashoffset={(1 - progress) * 2 * Math.PI * 25}
-                        style={{ transition: 'stroke 0.2s' }}
-                    />
-                </svg>
-                <div style={{
-                    width: 48,
+            {/* New Chat button - Primary gradient */}
+            <button 
+                onClick={onNewChat} 
+                style={{
                     height: 48,
-                    borderRadius: '50%',
-                    background: listening ? '#E573C7' : 'linear-gradient(135deg, #E573C7 0%, #F7B2E6 100%)',
+                    minWidth: 140,
+                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 24,
+                    fontSize: 15,
+                    fontWeight: 600,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 2px 8px #E573C722',
+                    gap: 8,
+                    padding: '0 24px',
+                    boxShadow: '0 4px 16px rgba(102, 126, 234, 0.3)',
                     cursor: 'pointer',
-                    border: listening ? '2px solid #5A6BFF' : 'none',
-                    zIndex: 1
-                }} onClick={handleMicClick} title={listening ? 'Listening...' : 'Voice Input'}>
-                    <MicIcon />
-                </div>
-            </div>
-            {/* 音波動畫 */}
-            <div style={{ height: 32, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', marginBottom: 2, width: 48, overflow: 'hidden' }}>
-                {bars.map((h, i) => (
-                    <div key={i} style={{
-                        width: 4,
-                        height: h,
-                        background: listening ? '#E573C7' : (themeStyles?.barColor || '#eee'),
-                        margin: '0 1px',
-                        borderRadius: 2,
-                        transition: 'height 0.1s, background 0.2s',
-                        maxHeight: 32
-                    }} />
-                ))}
-            </div>
-            {/* 青綠色圓形文件上传 */}
-            <div style={{
-                width: 48,
-                height: 48,
-                borderRadius: '50%',
-                background: uploading
-                    ? 'linear-gradient(135deg, #FFA500 0%, #FF6347 100%)'
-                    : 'linear-gradient(135deg, #4ADE80 0%, #6EE7B7 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 8px',
-                boxShadow: '0 2px 8px #4ADE8022',
-                cursor: uploading ? 'not-allowed' : 'pointer',
-                position: 'relative',
-                transition: 'all 0.3s ease'
-            }} onClick={handleFileClick} title={uploading ? `Uploading... ${uploadProgress}%` : 'Select Document (PDF, Word, Excel, TXT)'}>
+                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                }}
+                onMouseEnter={(e) => {
+                    e.target.style.transform = 'translateY(-2px)';
+                    e.target.style.boxShadow = '0 6px 20px rgba(102, 126, 234, 0.4)';
+                }}
+                onMouseLeave={(e) => {
+                    e.target.style.transform = 'translateY(0)';
+                    e.target.style.boxShadow = '0 4px 16px rgba(102, 126, 234, 0.3)';
+                }}
+                onMouseDown={(e) => {
+                    e.target.style.transform = 'translateY(0) scale(0.98)';
+                }}
+                onMouseUp={(e) => {
+                    e.target.style.transform = 'translateY(-2px) scale(1)';
+                }}
+            >
+                <PlusIcon />
+                New Chat
+            </button>
+
+            {/* 语音按钮 */}
+            <button
+                onClick={handleMicClick}
+                disabled={uploading}
+                style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: '50%',
+                    background: listening 
+                        ? (isDarkMode ? 'rgba(76, 76, 109, 0.3)' : 'rgba(102, 126, 234, 0.1)')
+                        : (isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB'),
+                    border: listening 
+                        ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #667eea')
+                        : (isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid #E5E7EB'),
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: listening ? (isDarkMode ? '#c7d2fe' : '#667eea') : (isDarkMode ? '#9ca3af' : '#64748b'),
+                    boxShadow: 'none',
+                    cursor: uploading ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.2s ease',
+                    animation: listening ? 'pulse 1.5s ease-in-out infinite' : 'none',
+                }}
+                title={listening ? 'Listening...' : 'Voice Input'}
+                onMouseEnter={(e) => {
+                    if (!listening && !uploading) {
+                        e.target.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(102, 126, 234, 0.08)';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(76, 76, 109, 0.5)' : '#667eea';
+                        e.target.style.color = isDarkMode ? '#c7d2fe' : '#667eea';
+                    }
+                }}
+                onMouseLeave={(e) => {
+                    if (!listening) {
+                        e.target.style.background = isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(80, 80, 120, 0.3)' : '#E5E7EB';
+                        e.target.style.color = isDarkMode ? '#9ca3af' : '#64748b';
+                    }
+                }}
+            >
+                <MicIcon />
+            </button>
+
+            {/* Upload document button */}
+            <button
+                onClick={handleFileClick}
+                disabled={uploading}
+                style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: '50%',
+                    background: uploading
+                        ? (isDarkMode ? 'rgba(76, 76, 109, 0.3)' : 'rgba(102, 126, 234, 0.1)')
+                        : (isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB'),
+                    border: uploading
+                        ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #667eea')
+                        : (isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid #E5E7EB'),
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: uploading ? (isDarkMode ? '#c7d2fe' : '#667eea') : (isDarkMode ? '#9ca3af' : '#64748b'),
+                    boxShadow: 'none',
+                    cursor: uploading ? 'not-allowed' : 'pointer',
+                    position: 'relative',
+                    transition: 'all 0.2s ease',
+                }}
+                title={uploading ? `Uploading... ${uploadProgress}%` : 'Upload Document'}
+                onMouseEnter={(e) => {
+                    if (!uploading) {
+                        e.target.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(102, 126, 234, 0.08)';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(76, 76, 109, 0.5)' : '#667eea';
+                        e.target.style.color = isDarkMode ? '#c7d2fe' : '#667eea';
+                    }
+                }}
+                onMouseLeave={(e) => {
+                    if (!uploading) {
+                        e.target.style.background = isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(80, 80, 120, 0.3)' : '#E5E7EB';
+                        e.target.style.color = isDarkMode ? '#9ca3af' : '#64748b';
+                    }
+                }}
+            >
                 {uploading ? (
                     <div style={{
                         width: 20,
                         height: 20,
-                        border: '2px solid #fff',
-                        borderTop: '2px solid transparent',
+                        border: '2px solid rgba(102, 126, 234, 0.2)',
+                        borderTop: '2px solid #667eea',
                         borderRadius: '50%',
                         animation: 'spin 1s linear infinite'
                     }} />
@@ -521,84 +473,70 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 )}
                 <input
                     type="file"
-                    accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    accept=".pdf,.doc,.docx,.txt,.xls,.xlsx"
                     ref={fileInputRef}
                     style={{ display: 'none' }}
                     onChange={handleFileChange}
                     disabled={uploading}
                 />
-                {uploading && (
-                    <div style={{
-                        position: 'absolute',
-                        bottom: -8,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        fontSize: 10,
-                        color: '#666',
-                        background: '#fff',
-                        padding: '2px 6px',
-                        borderRadius: 8,
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.1)'
-                    }}>
-                        {uploadProgress}%
-                    </div>
-                )}
-                {/* 文件类型提示 */}
-                <div style={{
-                    position: 'absolute',
-                    bottom: -20,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    fontSize: 8,
-                    color: '#999',
-                    background: 'rgba(255,255,255,0.9)',
-                    padding: '1px 4px',
-                    borderRadius: 4,
-                    whiteSpace: 'nowrap',
-                    opacity: uploading ? 0 : 1,
-                    transition: 'opacity 0.3s ease'
-                }}>
-                    PDF, DOC, XLS, TXT
-                </div>
-            </div>
+            </button>
 
-            {/* 蓝色圆形已上传文件按钮 */}
-            <div style={{
-                width: 48,
-                height: 48,
-                borderRadius: '50%',
-                background: showUserFiles
-                    ? 'linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%)'
-                    : 'linear-gradient(135deg, #60A5FA 0%, #3B82F6 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 8px',
-                boxShadow: '0 2px 8px #3B82F622',
-                cursor: 'pointer',
-                position: 'relative',
-                transition: 'all 0.3s ease'
-            }} onClick={handleShowUserFiles} title="My Uploaded Files">
+            {/* View uploaded files button */}
+            <button
+                onClick={handleShowUserFiles}
+                style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: '50%',
+                    background: showUserFiles
+                        ? (isDarkMode ? 'rgba(76, 76, 109, 0.3)' : 'rgba(102, 126, 234, 0.1)')
+                        : (isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB'),
+                    border: showUserFiles
+                        ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #667eea')
+                        : (isDarkMode ? '2px solid rgba(80, 80, 120, 0.3)' : '2px solid #E5E7EB'),
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: showUserFiles ? (isDarkMode ? '#c7d2fe' : '#667eea') : (isDarkMode ? '#9ca3af' : '#64748b'),
+                    boxShadow: 'none',
+                    cursor: 'pointer',
+                    position: 'relative',
+                    transition: 'all 0.2s ease',
+                }}
+                title="My Files"
+                onMouseEnter={(e) => {
+                    if (!showUserFiles) {
+                        e.target.style.background = isDarkMode ? 'rgba(40, 40, 60, 0.8)' : 'rgba(102, 126, 234, 0.08)';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(76, 76, 109, 0.5)' : '#667eea';
+                        e.target.style.color = isDarkMode ? '#c7d2fe' : '#667eea';
+                    }
+                }}
+                onMouseLeave={(e) => {
+                    if (!showUserFiles) {
+                        e.target.style.background = isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB';
+                        e.target.style.borderColor = isDarkMode ? 'rgba(80, 80, 120, 0.3)' : '#E5E7EB';
+                        e.target.style.color = isDarkMode ? '#9ca3af' : '#64748b';
+                    }
+                }}
+            >
                 {loadingUserFiles ? (
                     <div style={{
                         width: 20,
                         height: 20,
-                        border: '2px solid #fff',
-                        borderTop: '2px solid transparent',
+                        border: '2px solid rgba(102, 126, 234, 0.2)',
+                        borderTop: '2px solid #667eea',
                         borderRadius: '50%',
                         animation: 'spin 1s linear infinite'
                     }} />
                 ) : (
                     <FolderIcon />
                 )}
-
-                {/* 文件数量提示 */}
                 {userFiles.length > 0 && !loadingUserFiles && (
                     <div style={{
                         position: 'absolute',
                         top: -4,
                         right: -4,
-                        background: '#EF4444',
+                        background: '#667eea',
                         color: '#fff',
                         borderRadius: '50%',
                         width: 20,
@@ -606,135 +544,220 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: 10,
-                        fontWeight: 600,
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.2)'
+                        fontSize: 11,
+                        fontWeight: 700,
+                        boxShadow: '0 2px 4px rgba(102, 126, 234, 0.3)',
+                        border: '2px solid #fff',
                     }}>
                         {userFiles.length}
                     </div>
                 )}
+            </button>
 
-                {/* 文件列表提示 */}
-                <div style={{
-                    position: 'absolute',
-                    bottom: -20,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    fontSize: 8,
-                    color: '#999',
-                    background: 'rgba(255,255,255,0.9)',
-                    padding: '1px 4px',
-                    borderRadius: 4,
-                    whiteSpace: 'nowrap',
-                    opacity: 1,
-                    transition: 'opacity 0.3s ease'
-                }}>
-                    My Files
-                </div>
-            </div>
-            {/* 紫色圓角輸入框 */}
+            {/* Input box - Modern design */}
             <div style={{
                 flex: 1,
-                maxWidth: 480,
-                height: 48,
-                background: 'linear-gradient(90deg, #AF52DE 0%, #B983FF 100%)',
-                borderRadius: 24,
-                margin: '0 2px',
+                maxWidth: 600,
+                height: 52,
+                background: isDarkMode ? 'rgba(30, 30, 50, 0.9)' : '#F9FAFB',
+                borderRadius: 26,
                 display: 'flex',
                 alignItems: 'center',
                 padding: '0 20px',
                 position: 'relative',
-                boxShadow: '0 2px 8px #AF52DE22'
+                border: isFocused ? (isDarkMode ? '2px solid rgba(76, 76, 109, 0.6)' : '2px solid #9146FF') : '2px solid transparent',
+                boxShadow: isFocused 
+                    ? (isDarkMode ? '0 0 0 4px rgba(76, 76, 109, 0.2)' : '0 0 0 4px rgba(145, 70, 255, 0.1)')
+                    : (isDarkMode ? '0 2px 8px rgba(0, 0, 0, 0.3)' : '0 2px 8px rgba(0, 0, 0, 0.04)'),
+                transition: 'all 0.2s ease',
             }}>
                 <input
                     type="text"
-                    placeholder="Type message"
+                    placeholder="Type a message..."
                     value={input}
-                    onChange={e => setInput(e.target.value)}
+                    onChange={handleInputChange}
+                    onFocus={() => setIsFocused(true)}
+                    onBlur={() => setIsFocused(false)}
                     onKeyDown={e => { if (e.key === 'Enter') handleSend(); }}
                     style={{
                         flex: 1,
-                        height: 32,
+                        height: '100%',
                         border: 'none',
                         outline: 'none',
                         background: 'transparent',
-                        color: '#fff',
-                        fontSize: 16,
+                        color: isDarkMode ? '#e5e7eb' : '#1F2937',
+                        fontSize: 15,
                         fontWeight: 400,
-                        paddingRight: 0,
+                        fontFamily: 'inherit',
                     }}
                 />
-            </div>
-            {/* 橙黃柔和圓形紙飛機發送 */}
-            <div style={{
-                width: 48,
-                height: 48,
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, #FFB86C 0%, #FF7E5F 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 0',
-                cursor: 'pointer',
-                boxShadow: '0 2px 8px #FFB86C22'
-            }} onClick={handleSend}>
-                <PaperPlaneIcon />
+                {/* Typing indicator */}
+                {isTyping && input && (
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        marginRight: 8,
+                        color: '#9146FF',
+                        fontSize: 12,
+                    }}>
+                        <div style={{
+                            width: 4,
+                            height: 4,
+                            borderRadius: '50%',
+                            background: '#9146FF',
+                            animation: 'pulse 1s ease-in-out infinite',
+                        }} />
+                        <div style={{
+                            width: 4,
+                            height: 4,
+                            borderRadius: '50%',
+                            background: '#9146FF',
+                            animation: 'pulse 1s ease-in-out infinite 0.2s',
+                        }} />
+                        <div style={{
+                            width: 4,
+                            height: 4,
+                            borderRadius: '50%',
+                            background: '#9146FF',
+                            animation: 'pulse 1s ease-in-out infinite 0.4s',
+                        }} />
+                    </div>
+                )}
+                {/* Character count */}
+                {input && (
+                    <div style={{
+                        fontSize: 11,
+                        color: isDarkMode ? '#6b7280' : '#9CA3AF',
+                        marginLeft: 8,
+                    }}>
+                        {input.length}
+                    </div>
+                )}
             </div>
 
-            {/* 用户文件列表弹窗 */}
-            {showUserFiles && (
-                <div style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    background: 'rgba(0,0,0,0.5)',
+            {/* Send button - Orange gradient */}
+            <button
+                onClick={handleSend}
+                disabled={!input.trim()}
+                style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: '50%',
+                    background: input.trim()
+                        ? 'linear-gradient(135deg, #FF9A5A 0%, #FF6B4A 100%)'
+                        : '#E5E7EB',
+                    border: 'none',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    zIndex: 1000
-                }} onClick={() => setShowUserFiles(false)}>
-                    <div style={{
-                        background: '#fff',
-                        borderRadius: 16,
-                        padding: 24,
-                        maxWidth: 500,
-                        width: '90%',
-                        maxHeight: '80vh',
-                        overflow: 'auto',
-                        boxShadow: '0 8px 32px rgba(0,0,0,0.2)'
-                    }} onClick={(e) => e.stopPropagation()}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                            <h3 style={{ margin: 0, color: '#333', fontSize: 18, fontWeight: 600 }}>
-                                My Uploaded Files
+                    color: input.trim() ? '#fff' : '#9CA3AF',
+                    boxShadow: input.trim() 
+                        ? '0 4px 16px rgba(255, 107, 74, 0.3)'
+                        : 'none',
+                    cursor: input.trim() ? 'pointer' : 'not-allowed',
+                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                }}
+                onMouseEnter={(e) => {
+                    if (input.trim()) {
+                        e.target.style.transform = 'translateY(-2px) scale(1.05)';
+                        e.target.style.boxShadow = '0 6px 20px rgba(255, 107, 74, 0.4)';
+                    }
+                }}
+                onMouseLeave={(e) => {
+                    if (input.trim()) {
+                        e.target.style.transform = 'translateY(0) scale(1)';
+                        e.target.style.boxShadow = '0 4px 16px rgba(255, 107, 74, 0.3)';
+                    }
+                }}
+                onMouseDown={(e) => {
+                    if (input.trim()) {
+                        e.target.style.transform = 'translateY(0) scale(0.95)';
+                    }
+                }}
+                onMouseUp={(e) => {
+                    if (input.trim()) {
+                        e.target.style.transform = 'translateY(-2px) scale(1.05)';
+                    }
+                }}
+            >
+                <PaperPlaneIcon />
+            </button>
+        </footer>
+
+        {/* User files list modal using Portal */}
+        {showUserFiles && createPortal(
+            <div style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                background: 'rgba(0, 0, 0, 0.6)',
+                backdropFilter: 'blur(8px)',
+                zIndex: 10000,
+                animation: 'fadeIn 0.3s ease-out',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+            }} onClick={() => setShowUserFiles(false)}>
+                <div style={{
+                    background: '#ffffff',
+                    borderRadius: 20,
+                    padding: 32,
+                    maxWidth: 600,
+                    width: '90%',
+                    maxHeight: '85vh',
+                    overflow: 'auto',
+                    boxShadow: '0 25px 80px rgba(0, 0, 0, 0.4), 0 0 1px rgba(0, 0, 0, 0.1)',
+                    animation: 'slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                }} onClick={(e) => e.stopPropagation()}>
+                        <div style={{ 
+                            display: 'flex', 
+                            justifyContent: 'space-between', 
+                            alignItems: 'center', 
+                            marginBottom: 24,
+                            paddingBottom: 16,
+                            borderBottom: '2px solid #F3F4F6',
+                        }}>
+                            <h3 style={{ 
+                                margin: 0, 
+                                color: '#1F2937', 
+                                fontSize: 20, 
+                                fontWeight: 700,
+                            }}>
+                                📁 My Files
                             </h3>
                             <button
                                 onClick={() => setShowUserFiles(false)}
                                 style={{
                                     background: 'none',
                                     border: 'none',
-                                    fontSize: 20,
+                                    fontSize: 28,
                                     cursor: 'pointer',
-                                    color: '#999'
+                                    color: '#9CA3AF',
+                                    lineHeight: 1,
+                                    transition: 'color 0.2s',
                                 }}
+                                onMouseEnter={(e) => e.target.style.color = '#EF4444'}
+                                onMouseLeave={(e) => e.target.style.color = '#9CA3AF'}
                             >
                                 ×
                             </button>
                         </div>
 
                         {loadingUserFiles ? (
-                            <div style={{ textAlign: 'center', padding: '40px 20px' }}>
+                            <div style={{ textAlign: 'center', padding: '60px 20px' }}>
                                 <div style={{
-                                    width: 32,
-                                    height: 32,
-                                    border: '3px solid #f3f3f3',
-                                    borderTop: '3px solid #3B82F6',
+                                    width: 40,
+                                    height: 40,
+                                    border: '4px solid #F3F4F6',
+                                    borderTop: '4px solid #9146FF',
                                     borderRadius: '50%',
                                     animation: 'spin 1s linear infinite',
                                     margin: '0 auto 16px'
                                 }}></div>
-                                <div style={{ color: '#666', fontSize: 14 }}>Loading your files...</div>
+                                <div style={{ color: '#6B7280', fontSize: 15 }}>Loading...</div>
                             </div>
                         ) : userFiles.length > 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -742,26 +765,37 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                                     <div key={index} style={{
                                         display: 'flex',
                                         alignItems: 'center',
-                                        padding: '12px 16px',
-                                        background: '#f8f9fa',
-                                        borderRadius: 8,
-                                        border: '1px solid #e9ecef',
-                                        transition: 'all 0.2s'
+                                        padding: '16px 20px',
+                                        background: '#F9FAFB',
+                                        borderRadius: 12,
+                                        border: '1px solid #E5E7EB',
+                                        transition: 'all 0.2s',
                                     }} onMouseEnter={(e) => {
-                                        e.target.style.background = '#e9ecef';
+                                        e.currentTarget.style.background = '#F3F4F6';
+                                        e.currentTarget.style.borderColor = '#9146FF';
                                     }} onMouseLeave={(e) => {
-                                        e.target.style.background = '#f8f9fa';
+                                        e.currentTarget.style.background = '#F9FAFB';
+                                        e.currentTarget.style.borderColor = '#E5E7EB';
                                     }}>
-                                        <div style={{ marginRight: 12 }}>
-                                            <span role="img" aria-label="file" style={{ fontSize: 20 }}>
-                                                📄
-                                            </span>
+                                        <div style={{ 
+                                            marginRight: 16,
+                                            fontSize: 24,
+                                        }}>
+                                            📄
                                         </div>
                                         <div style={{ flex: 1 }}>
-                                            <div style={{ fontWeight: 500, color: '#333', fontSize: 14 }}>
+                                            <div style={{ 
+                                                fontWeight: 600, 
+                                                color: '#1F2937', 
+                                                fontSize: 14,
+                                                marginBottom: 4,
+                                            }}>
                                                 {filename}
                                             </div>
-                                            <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>
+                                            <div style={{ 
+                                                fontSize: 12, 
+                                                color: '#6B7280',
+                                            }}>
                                                 {filename.split('.').pop()?.toUpperCase() || 'Unknown'} file
                                             </div>
                                         </div>
@@ -772,34 +806,36 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                                             }}
                                             disabled={deletingFiles.has(filename)}
                                             style={{
-                                                background: deletingFiles.has(filename) ? '#ccc' : '#ff4757',
+                                                background: deletingFiles.has(filename) ? '#D1D5DB' : '#EF4444',
                                                 color: '#fff',
                                                 border: 'none',
-                                                borderRadius: 6,
-                                                padding: '8px',
+                                                borderRadius: 8,
+                                                padding: '10px 12px',
                                                 cursor: deletingFiles.has(filename) ? 'not-allowed' : 'pointer',
                                                 transition: 'all 0.2s',
                                                 marginLeft: 12,
                                                 display: 'flex',
                                                 alignItems: 'center',
-                                                justifyContent: 'center'
+                                                justifyContent: 'center',
                                             }}
                                             onMouseEnter={(e) => {
                                                 if (!deletingFiles.has(filename)) {
-                                                    e.target.style.background = '#ff3742';
+                                                    e.target.style.background = '#DC2626';
+                                                    e.target.style.transform = 'scale(1.05)';
                                                 }
                                             }}
                                             onMouseLeave={(e) => {
                                                 if (!deletingFiles.has(filename)) {
-                                                    e.target.style.background = '#ff4757';
+                                                    e.target.style.background = '#EF4444';
+                                                    e.target.style.transform = 'scale(1)';
                                                 }
                                             }}
                                             title={deletingFiles.has(filename) ? "Deleting..." : "Delete file"}
                                         >
                                             {deletingFiles.has(filename) ? (
                                                 <div style={{
-                                                    width: 14,
-                                                    height: 14,
+                                                    width: 16,
+                                                    height: 16,
                                                     border: '2px solid #fff',
                                                     borderTop: '2px solid transparent',
                                                     borderRadius: '50%',
@@ -813,19 +849,26 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                                 ))}
                             </div>
                         ) : (
-                            <div style={{ textAlign: 'center', padding: '40px 20px', color: '#666' }}>
-                                <div style={{ fontSize: 48, marginBottom: 16 }}>📁</div>
-                                <div style={{ fontSize: 16, marginBottom: 8 }}>No files uploaded yet</div>
-                                <div style={{ fontSize: 14, color: '#999' }}>
+                            <div style={{ 
+                                textAlign: 'center', 
+                                padding: '60px 20px', 
+                                color: '#6B7280' 
+                            }}>
+                                <div style={{ fontSize: 64, marginBottom: 20 }}>📂</div>
+                                <div style={{ fontSize: 16, marginBottom: 8, fontWeight: 600, color: '#374151' }}>
+                                    No files uploaded yet
+                                </div>
+                                <div style={{ fontSize: 14, color: '#9CA3AF' }}>
                                     Upload your first document to see it here
                                 </div>
                             </div>
                         )}
                     </div>
-                </div>
-            )}
-        </footer>
+                </div>,
+            document.body
+        )}
+        </>
     );
 }
 
-export default HomeFooter; 
+export default HomeFooter;

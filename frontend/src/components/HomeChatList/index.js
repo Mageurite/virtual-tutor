@@ -1,19 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
 import adminService from '../../services/adminService';
+import config from '../../config';
 
-// 使用Backend的proxy路径，而不是直接连接WebRTC端口
-// 这样Backend可以根据用户动态路由到正确的Avatar实例
-const getWebRTCUrl = () => {
-    const hostname = window.location.hostname || 'localhost';  // 确保有默认值
-    const protocol = window.location.protocol || 'http:';
-    return `${protocol}//${hostname}:8203/api/webrtc`;  // 通过Backend proxy
-};
+// 添加旋转动画样式
+const spinAnimation = `
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+`;
 
-const getBackendUrl = () => {
-    const hostname = window.location.hostname || 'localhost';  // 确保有默认值
-    const protocol = window.location.protocol || 'http:';
-    return `${protocol}//${hostname}:8203`;
-};
+// 注入样式到页面
+if (typeof document !== 'undefined') {
+    const styleId = 'video-button-spin-animation';
+    if (!document.getElementById(styleId)) {
+        const styleElement = document.createElement('style');
+        styleElement.id = styleId;
+        styleElement.textContent = spinAnimation;
+        document.head.appendChild(styleElement);
+    }
+}
 
 // 默认AI模型选项（作为备用）
 const defaultAiModels = [
@@ -24,155 +30,143 @@ const defaultAiModels = [
 ];
 
 // WebRTC Video Avatar Component (Square, with connection button in bottom right)
-// 暂时移除initialLoading参数
-const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoading */ }, ref) => {
+function VideoAvatar({ style }) {
     const videoRef = useRef(null);
     const pcRef = useRef(null);
     const [connected, setConnected] = useState(false);
     const [loading, setLoading] = useState(false);
+    const tabIdRef = useRef(`${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    const heartbeatRef = useRef(null);
 
-    // 检查 WebRTC 服务是否就绪
-    const checkWebRTCHealth = async () => {
-        const webrtcUrl = getWebRTCUrl();
+    // 单标签占用锁，避免多页面争抢 8615
+    const LOCK_KEY = 'avatar_connection_lock';
+    const LOCK_TTL_MS = 12000; // 12s 视为过期
+    const HEARTBEAT_MS = 5000;
+
+    const getLock = () => {
         try {
-            const response = await fetch(`${webrtcUrl}/health`, {
-                method: 'GET',
-                timeout: 5000
-            });
-            return response.ok;
-        } catch (error) {
-            console.log('WebRTC health check failed:', error);
-            return false;
+            const raw = localStorage.getItem(LOCK_KEY);
+            if (!raw) return null;
+            const data = JSON.parse(raw);
+            return data;
+        } catch {
+            return null;
         }
     };
 
-    // 啟動 WebRTC 連接（带重试机制）
-    const startConnection = async (retryCount = 0, maxRetries = 3) => {
-        const retryDelay = 2000; // 重试间隔2秒
-        
-        setLoading(true);
-        try {
-            // 在尝试连接前，先检查服务是否就绪
-            console.log(`尝试连接 WebRTC (尝试 ${retryCount + 1}/${maxRetries + 1})...`);
-            
-            // 先进行健康检查（仅在重试时）
-            if (retryCount > 0) {
-                console.log('正在检查 WebRTC 服务健康状态...');
-                const isHealthy = await checkWebRTCHealth();
-                if (!isHealthy && retryCount < maxRetries) {
-                    console.log(`服务尚未就绪，${retryDelay/1000}秒后重试...`);
-                    setTimeout(() => startConnection(retryCount + 1, maxRetries), retryDelay);
-                    return;
-                }
-            }
-            
-            let pc;
-            let stopped = false;
-            const config = {
-                sdpSemantics: 'unified-plan',
-                iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }]
-            };
-            pc = new window.RTCPeerConnection(config);
-            pcRef.current = pc;
+    const isLockStale = (lock) => {
+        if (!lock || !lock.ts) return true;
+        return Date.now() - lock.ts > LOCK_TTL_MS;
+    };
 
-            pc.addTransceiver('video', { direction: 'recvonly' });
-            pc.addTransceiver('audio', { direction: 'recvonly' });
-
-            // 收集所有接收到的 stream
-            const streams = new Set();
-            pc.addEventListener('track', (evt) => {
-                console.log(`收到 ${evt.track.kind} track`);
-                
-                // 将 stream 添加到集合中
-                evt.streams.forEach(stream => streams.add(stream));
-                
-                // 当收到第一个 track 时，将 stream 设置给 video 元素
-                // video 元素会自动处理其中的视频和音频
-                if (videoRef.current && streams.size > 0) {
-                    const stream = Array.from(streams)[0];
-                    videoRef.current.srcObject = stream;
-                    console.log('Stream 已设置到 video 元素，包含轨道:', 
-                        stream.getTracks().map(t => t.kind).join(', '));
-                }
-            });
-
-            await pc.setLocalDescription(await pc.createOffer());
-            await new Promise((resolve) => {
-                if (pc.iceGatheringState === 'complete') {
-                    resolve();
-                } else {
-                    const checkState = () => {
-                        if (pc.iceGatheringState === 'complete') {
-                            pc.removeEventListener('icegatheringstatechange', checkState);
-                            resolve();
-                        }
-                    };
-                    pc.addEventListener('icegatheringstatechange', checkState);
-                }
-            });
-
-            const offer = pc.localDescription;
-            const webrtcUrl = getWebRTCUrl();
-            const token = localStorage.getItem('token'); // 获取token用于用户识别
-            const response = await fetch(`${webrtcUrl}/offer`, {
-                body: JSON.stringify({ sdp: offer.sdp, type: offer.type }),
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}` // ⭐ 携带token让Backend识别用户
-                },
-                method: 'POST'
-            });
-            
-            if (!response.ok) {
-                throw new Error(`Server error: ${response.status} ${response.statusText}`);
-            }
-            
-            const answer = await response.json();
-            if (answer.sessionid) {
-                const token = localStorage.getItem('token'); // 取得 token
-                const backendUrl = getBackendUrl();
-                await fetch(`${backendUrl}/api/sessionid`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'sessionid': answer.sessionid,
-                        'Authorization': `Bearer ${token}` // 加入 token
-                    },
-                    body: JSON.stringify({ sessionid: answer.sessionid })
-                });
-            }
-            if (!stopped) {
-                await pc.setRemoteDescription(answer);
-                setConnected(true);
-                console.log('WebRTC 连接成功！');
-            }
-        } catch (error) {
-            console.error(`WebRTC connection failed (尝试 ${retryCount + 1}/${maxRetries + 1}):`, error);
-            
-            // 如果还有重试次数，自动重试
-            if (retryCount < maxRetries) {
-                console.log(`${retryDelay/1000}秒后自动重试...`);
-                setTimeout(() => startConnection(retryCount + 1, maxRetries), retryDelay);
-                return;
-            }
-            
-            // 所有重试都失败后，显示错误信息
-            const errorMsg = error.message.includes('Failed to fetch') 
-                ? 'Unable to connect to video service.\n\nPossible causes:\n1. Avatar service is still starting up, please try again later\n2. Network connection issue\n3. If using SSH port forwarding, you may need to re-establish the connection\n\nSuggestion: Wait 10-15 seconds and click the connect button again'
-                : `Video connection failed: ${error.message}\n\nPlease select an Avatar and wait for it to finish loading before attempting to connect.`;
-                
-            alert(errorMsg);
-            if (pcRef.current) {
-                pcRef.current.close();
-                pcRef.current = null;
-            }
-        } finally {
-            setLoading(false);
+    const acquireLock = () => {
+        const existing = getLock();
+        if (existing && !isLockStale(existing) && existing.owner !== tabIdRef.current) {
+            return false;
         }
+        localStorage.setItem(LOCK_KEY, JSON.stringify({ owner: tabIdRef.current, ts: Date.now() }));
+        return true;
+    };
+
+    const refreshLock = () => {
+        const existing = getLock();
+        if (existing && existing.owner === tabIdRef.current) {
+            localStorage.setItem(LOCK_KEY, JSON.stringify({ owner: tabIdRef.current, ts: Date.now() }));
+        }
+    };
+
+    const releaseLock = () => {
+        const existing = getLock();
+        if (existing && existing.owner === tabIdRef.current) {
+            localStorage.removeItem(LOCK_KEY);
+        }
+    };
+
+    // 啟動 WebRTC 連接
+    const startConnection = async () => {
+        // 页面隐藏时不允许连接，避免后台页抢占
+        if (document.hidden) {
+            alert('当前页面处于后台，已阻止占用视频通道。请切回本页再连接。');
+            return;
+        }
+        // 争抢控制：尝试获取连接锁
+        if (!acquireLock()) {
+            setLoading(false);
+            alert('另一个页面正在使用视频通道。本页已阻止占用。如需切换，请先在另一页断开连接或关闭它。');
+            return;
+        }
+        setLoading(true);
+        let pc;
+        let stopped = false;
+        const rtcConfig = {
+            sdpSemantics: 'unified-plan',
+            iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }]
+        };
+        pc = new window.RTCPeerConnection(rtcConfig);
+        pcRef.current = pc;
+
+        pc.addTransceiver('video', { direction: 'recvonly' });
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+
+        pc.addEventListener('track', (evt) => {
+            if (evt.track.kind === 'video' && videoRef.current) {
+                videoRef.current.srcObject = evt.streams[0];
+            } else if (evt.track.kind === 'audio') {
+                const audio = new Audio();
+                audio.srcObject = evt.streams[0];
+                audio.autoplay = true;
+            }
+        });
+
+        await pc.setLocalDescription(await pc.createOffer());
+        await new Promise((resolve) => {
+            if (pc.iceGatheringState === 'complete') {
+                resolve();
+            } else {
+                const checkState = () => {
+                    if (pc.iceGatheringState === 'complete') {
+                        pc.removeEventListener('icegatheringstatechange', checkState);
+                        resolve();
+                    }
+                };
+                pc.addEventListener('icegatheringstatechange', checkState);
+            }
+        });
+
+        const offer = pc.localDescription;
+        const token = localStorage.getItem('token'); // 获取token用于代理和session
+        const response = await fetch(`${config.BACKEND_URL}/api/webrtc/offer`, {
+            body: JSON.stringify({ sdp: offer.sdp, type: offer.type }),
+            headers: { 
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}` // 添加token以支持多用户路由
+            },
+            method: 'POST'
+        });
+        const answer = await response.json();
+        if (answer.sessionid) {
+            await fetch(`${config.BACKEND_URL}/api/sessionid`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'sessionid': answer.sessionid,
+                    'Authorization': `Bearer ${token}` // 加入 token
+                },
+                body: JSON.stringify({ sessionid: answer.sessionid })
+            });
+        }
+        if (!stopped) {
+            await pc.setRemoteDescription(answer);
+            setConnected(true);
+        }
+        setLoading(false);
+        // 心跳维持占用权
+        if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+        heartbeatRef.current = setInterval(refreshLock, HEARTBEAT_MS);
     };
 
     // 關閉 WebRTC 連接
-    const stopConnection = async () => {
+    const stopConnection = () => {
         if (pcRef.current) {
             pcRef.current.close();
             pcRef.current = null;
@@ -181,36 +175,24 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoadin
             videoRef.current.srcObject = null;
         }
         setConnected(false);
-        
-        // ⭐ 通知Backend断开连接，减少avatar的连接计数
-        try {
-            const token = localStorage.getItem('token');
-            if (token) {
-                await fetch(`${getBackendUrl()}/api/avatar/disconnect`, {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    }
-                });
-                console.log('✓ Notified backend of disconnection');
-            }
-        } catch (error) {
-            console.warn('Failed to notify backend of disconnection:', error);
-            // 不影响断开连接的操作
+        if (heartbeatRef.current) {
+            clearInterval(heartbeatRef.current);
+            heartbeatRef.current = null;
         }
+        releaseLock();
     };
-
-    // 将stopConnection方法暴露给父组件
-    React.useImperativeHandle(ref, () => ({
-        stopConnection,
-        startConnection,
-        isConnected: () => connected
-    }));
 
     // 卸載時自動關閉
     useEffect(() => {
+        const onVisibility = () => {
+            // 页面切走时释放占用，避免其它页连接被抢
+            if (document.hidden && connected) {
+                stopConnection();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibility);
         return () => {
+            document.removeEventListener('visibilitychange', onVisibility);
             stopConnection();
         };
     }, []);
@@ -233,127 +215,125 @@ const VideoAvatar = React.forwardRef(({ style, switchingAvatar /*, initialLoadin
                 ref={videoRef}
                 autoPlay
                 playsInline
+                muted
                 style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 0 }}
             />
-            
-            {/* Avatar switching/loading overlay */}
-            {/* 暂时注释掉initialLoading提示 */}
-            {(switchingAvatar /* || initialLoading */) && (
-                <div style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    height: '100%',
-                    background: 'rgba(0, 0, 0, 0.7)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#fff',
-                    fontSize: 16,
-                    fontWeight: 500,
-                    zIndex: 5
-                }}>
-                    <div style={{
-                        width: 40,
-                        height: 40,
-                        border: '3px solid #ffffff33',
-                        borderTop: '3px solid #fff',
-                        borderRadius: '50%',
-                        animation: 'spin 1s linear infinite',
-                        marginBottom: 16
-                    }}></div>
-                    <div>Switching Avatar...</div>
-                    <div style={{ fontSize: 12, color: '#ffffffaa', marginTop: 8, textAlign: 'center', lineHeight: '1.6' }}>
-                        <>
-                            Stopping old service and starting new service<br/>
-                            This may take 5-10 seconds, please wait<br/>
-                            Video will automatically reconnect when complete
-                        </>
-                    </div>
-                </div>
-            )}
-            
-            {/* 右下角連接/斷開按鈕 */}
+            {/* 中间連接/斷開按鈕 */}
             <button
                 onClick={connected ? stopConnection : startConnection}
-                disabled={loading || switchingAvatar}
+                disabled={loading}
                 style={{
                     position: 'absolute',
-                    right: 10,
-                    bottom: 10,
-                    width: 40,
-                    height: 40,
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    width: 64,
+                    height: 64,
                     borderRadius: '50%',
-                    background: connected ? 'linear-gradient(135deg, #FF7E5F 0%, #FFB86C 100%)' : 'linear-gradient(135deg, #4ADE80 0%, #6EE7B7 100%)',
+                    background: 'rgba(255, 255, 255, 0.95)',
                     border: 'none',
-                    cursor: (loading || switchingAvatar) ? 'not-allowed' : 'pointer',
+                    cursor: loading ? 'not-allowed' : 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 2px 8px #0002',
-                    color: '#fff',
-                    fontSize: 20,
-                    fontWeight: 700,
-                    transition: 'all 0.2s',
-                    opacity: (loading || switchingAvatar) ? 0.6 : 1,
-                    zIndex: 30
+                    boxShadow: '0 2px 12px rgba(0, 0, 0, 0.1)',
+                    color: '#334155',
+                    fontSize: 24,
+                    fontWeight: 500,
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    opacity: loading ? 0.6 : (connected ? 0 : 1),
+                    backdropFilter: 'blur(10px)',
+                    zIndex: 10,
+                }}
+                onMouseEnter={(e) => {
+                    if (!loading && !connected) {
+                        e.currentTarget.style.transform = 'translate(-50%, -50%) scale(1.05)';
+                        e.currentTarget.style.boxShadow = '0 4px 16px rgba(0, 0, 0, 0.15)';
+                        e.currentTarget.style.background = 'rgba(255, 255, 255, 1)';
+                    }
+                }}
+                onMouseLeave={(e) => {
+                    if (!loading && !connected) {
+                        e.currentTarget.style.transform = 'translate(-50%, -50%) scale(1)';
+                        e.currentTarget.style.boxShadow = '0 2px 12px rgba(0, 0, 0, 0.1)';
+                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.95)';
+                    }
                 }}
                 title={connected ? 'Disconnect Video' : 'Connect Video'}
             >
-                {loading ? '...' : connected ? '⏹' : '▶'}
+                {loading ? (
+                    <div style={{
+                        width: 20,
+                        height: 20,
+                        border: '3px solid rgba(148, 163, 184, 0.2)',
+                        borderTop: '3px solid #64748b',
+                        borderRadius: '50%',
+                        animation: 'spin 1s linear infinite',
+                    }} />
+                ) : (
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M8 5v14l11-7z" fill="currentColor" />
+                    </svg>
+                )}
             </button>
+            
+            {/* 連接後的斷開按鈕（右下角小圖標）*/}
+            {connected && (
+                <button
+                    onClick={stopConnection}
+                    disabled={loading}
+                    style={{
+                        position: 'absolute',
+                        right: 16,
+                        bottom: 16,
+                        width: 40,
+                        height: 40,
+                        borderRadius: '50%',
+                        background: 'rgba(255, 255, 255, 0.95)',
+                        border: 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+                        color: '#64748b',
+                        fontSize: 16,
+                        fontWeight: 500,
+                        transition: 'all 0.3s ease',
+                        zIndex: 10,
+                    }}
+                    onMouseEnter={(e) => {
+                        e.currentTarget.style.transform = 'scale(1.05)';
+                        e.currentTarget.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.15)';
+                        e.currentTarget.style.background = 'rgba(255, 255, 255, 1)';
+                        e.currentTarget.style.color = '#334155';
+                    }}
+                    onMouseLeave={(e) => {
+                        e.currentTarget.style.transform = 'scale(1)';
+                        e.currentTarget.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.1)';
+                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.95)';
+                        e.currentTarget.style.color = '#64748b';
+                    }}
+                    title="Disconnect Video"
+                >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="6" y="6" width="12" height="12" fill="currentColor" />
+                    </svg>
+                </button>
+            )}
         </div>
     );
-});
+}
 
 function HomeChatList({ themeStyles }) {
-    const [selectedModel, setSelectedModel] = useState('');
+    // 从 localStorage 读取保存的模型选择
+    const [selectedModel, setSelectedModel] = useState(() => {
+        return localStorage.getItem('selectedAvatarModel') || '';
+    });
     const [availableAvatars, setAvailableAvatars] = useState([]);
     const [loadingAvatars, setLoadingAvatars] = useState(false);
     const [switchingModel, setSwitchingModel] = useState(false);
-    // const [initialLoading, setInitialLoading] = useState(true); // 初始加载状态 - 暂时注释掉
-    const videoAvatarRef = useRef(null);
-    const switchingCountRef = useRef(0); // 跟踪并发切换操作的数量
-    const switchDebounceTimerRef = useRef(null); // 防抖定时器
-    const pendingModelRef = useRef(null); // 待切换的模型ID
-
-    // 检查 WebRTC 服务是否就绪
-    const checkWebRTCHealth = async () => {
-        const webrtcUrl = getWebRTCUrl();
-        try {
-            const response = await fetch(`${webrtcUrl}/health`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
-                }
-            });
-            return response.ok;
-        } catch (error) {
-            console.log('WebRTC health check failed:', error);
-            return false;
-        }
-    };
-
-    // 等待 Avatar 服务就绪（轮询检查）
-    const waitForAvatarReady = async (maxWaitTime = 30000, checkInterval = 1000) => {
-        const startTime = Date.now();
-        console.log('Waiting for avatar service to be ready...');
-        
-        while (Date.now() - startTime < maxWaitTime) {
-            const isReady = await checkWebRTCHealth();
-            if (isReady) {
-                console.log(`Avatar service is ready! (took ${Date.now() - startTime}ms)`);
-                return true;
-            }
-            console.log(`Avatar service not ready yet, waiting ${checkInterval}ms...`);
-            await new Promise(resolve => setTimeout(resolve, checkInterval));
-        }
-        
-        console.warn(`Avatar service health check timeout after ${maxWaitTime}ms`);
-        return false;
-    };
+    const [showModelGrid, setShowModelGrid] = useState(false);
 
     // 获取可用Avatar列表
     const fetchAvailableAvatars = async () => {
@@ -381,40 +361,10 @@ function HomeChatList({ themeStyles }) {
 
                 setAvailableAvatars(avatarList);
 
-                // 设置默认选中的模型（暂时不自动启动）
+                // 设置默认选中的模型
                 if (avatarList.length > 0 && !selectedModel) {
-                    const defaultAvatarId = avatarList[0].id;
-                    setSelectedModel(defaultAvatarId);
-                    
-                    // 暂时注释掉自动启动默认avatar的逻辑
-                    // // 自动启动默认avatar，并等待其就绪
-                    // (async () => {
-                    //     try {
-                    //         console.log(`Auto-starting default avatar: ${defaultAvatarId}`);
-                    //         const result = await adminService.startAvatar(defaultAvatarId);
-                    //         if (result.success) {
-                    //             console.log(`Default avatar start request accepted, waiting for it to be ready...`);
-                    //             // 等待服务真正就绪
-                    //             const isReady = await waitForAvatarReady(30000, 1000);
-                    //             if (isReady) {
-                    //                 console.log(`Default avatar is fully loaded and ready!`);
-                    //             } else {
-                    //                 console.warn(`Default avatar did not become ready within timeout`);
-                    //             }
-                    //         } else {
-                    //             console.warn(`Failed to auto-start avatar: ${result.message}`);
-                    //         }
-                    //     } catch (error) {
-                    //         console.error(`Error auto-starting avatar:`, error);
-                    //     } finally {
-                    //         // 无论成功或失败，都结束初始加载状态
-                    //         setInitialLoading(false);
-                    //     }
-                    // })();
+                    setSelectedModel(avatarList[0].id);
                 }
-                // else {
-                //     setInitialLoading(false);
-                // }
             } else {
                 console.warn('Failed to fetch available avatars:', result.message);
                 // 使用默认模型
@@ -422,7 +372,6 @@ function HomeChatList({ themeStyles }) {
                 if (!selectedModel) {
                     setSelectedModel(defaultAiModels[0].id);
                 }
-                // setInitialLoading(false); // 暂时注释掉
             }
         } catch (error) {
             console.error('Error fetching available avatars:', error);
@@ -431,141 +380,33 @@ function HomeChatList({ themeStyles }) {
             if (!selectedModel) {
                 setSelectedModel(defaultAiModels[0].id);
             }
-            // setInitialLoading(false); // 暂时注释掉
         } finally {
             setLoadingAvatars(false);
         }
     };
 
-    // 实际执行Avatar切换的内部函数
-    const executeModelSwitch = async (modelId) => {
-        // 记录是否之前已连接
-        const wasConnected = videoAvatarRef.current && videoAvatarRef.current.isConnected();
+    // 切换Avatar模型
+    const handleModelSwitch = async (modelId) => {
+        if (modelId === selectedModel) return;
 
-        // 增加切换计数
-        switchingCountRef.current += 1;
         setSwitchingModel(true);
-        
         try {
-            // 在切换avatar前，先断开当前的WebRTC连接
-            if (wasConnected) {
-                console.log('Disconnecting current WebRTC connection before switching avatar...');
-                await videoAvatarRef.current.stopConnection();  // 等待disconnect完成
-                // 给更多时间让连接完全断开并通知Backend，避免端口冲突
-                await new Promise(resolve => setTimeout(resolve, 1000));
-            }
-
-            console.log(`Starting avatar switch to: ${modelId}`);
             const result = await adminService.startAvatar(modelId);
-            
             if (result.success) {
                 setSelectedModel(modelId);
-                console.log(`Avatar start request accepted: ${modelId}`);
-                
-                // 检查avatar启动响应中的状态，判断是否需要等待
-                const isNewInstance = result.data?.is_new_instance === true;
-                const connections = result.data?.connections || 1;
-                
-                if (isNewInstance) {
-                    // 新启动的实例，需要等待完全ready
-                    console.log(`New avatar instance starting (connections: ${connections}), waiting for it to be fully ready...`);
-                    const isReady = await waitForAvatarReady(60000, 1000);
-                    
-                    if (isReady) {
-                        console.log('Avatar is fully loaded and ready!');
-                    } else {
-                        console.warn('Avatar service did not become ready within timeout, but continuing...');
-                        alert('Avatar is still loading. Please wait a bit longer before connecting (usually takes 40-60 seconds for first load).');
-                    }
-                } else {
-                    // 复用现有实例，也需要短暂等待以确保服务稳定
-                    console.log(`Reusing existing avatar instance (connections: ${connections}), verifying readiness...`);
-                    // 复用实例也进行快速健康检查，确保服务可用
-                    await new Promise(resolve => setTimeout(resolve, 500));
-                    const isReady = await checkWebRTCHealth();
-                    if (!isReady) {
-                        console.warn('Reused avatar health check failed, waiting a bit longer...');
-                        await new Promise(resolve => setTimeout(resolve, 2000));
-                    }
-                }
-                
-                // 如果之前已连接，自动重新连接
-                if (wasConnected) {
-                    console.log('Auto-reconnecting to avatar...');
-                    // 对于新实例，给更多时间；对于复用实例，也给足够时间确保稳定
-                    const reconnectDelay = isNewInstance ? 4000 : 2000;
-                    console.log(`Waiting ${reconnectDelay}ms before reconnecting...`);
-                    setTimeout(async () => {
-                        if (videoAvatarRef.current) {
-                            // 重连前再次验证服务可用性
-                            const finalCheck = await checkWebRTCHealth();
-                            if (finalCheck) {
-                                console.log('Final health check passed, connecting now...');
-                                videoAvatarRef.current.startConnection();
-                            } else {
-                                console.warn('Final health check failed, retrying in 2s...');
-                                // 如果健康检查失败，再等2秒重试
-                                setTimeout(() => {
-                                    if (videoAvatarRef.current) {
-                                        videoAvatarRef.current.startConnection();
-                                    }
-                                }, 2000);
-                            }
-                        }
-                    }, reconnectDelay);
-                }
+                localStorage.setItem('selectedAvatarModel', modelId);
+                setShowModelGrid(false);
+                console.log(`Successfully switched to avatar: ${modelId}`);
             } else {
                 console.error('Failed to switch avatar:', result.message);
-                alert(`Failed to switch avatar: ${result.message}`);
+                alert(`Failed to switch avatar: ${result.message || 'Unknown error'}`);
             }
         } catch (error) {
             console.error('Error switching avatar:', error);
-            alert(`Error switching avatar: ${error.message}`);
+            alert(`Error switching avatar: ${error.message || 'Network error'}`);
         } finally {
-            // 减少切换计数，只有当计数归零时才隐藏加载提示
-            switchingCountRef.current -= 1;
-            if (switchingCountRef.current <= 0) {
-                switchingCountRef.current = 0; // 确保不会变成负数
-                setSwitchingModel(false);
-            }
+            setSwitchingModel(false);
         }
-    };
-
-    // 切换Avatar模型（带防抖）
-    const handleModelSwitch = (modelId) => {
-        if (modelId === selectedModel) return;
-
-        // ⚠️ 暂时注释掉初始加载相关逻辑
-        // // 如果正在初始加载，取消初始加载状态（用户主动切换）
-        // if (initialLoading) {
-        //     setInitialLoading(false);
-        // }
-
-        // 保存待切换的模型ID
-        pendingModelRef.current = modelId;
-
-        // 立即显示加载状态
-        if (!switchingModel) {
-            setSwitchingModel(true);
-        }
-
-        // 清除之前的防抖定时器
-        if (switchDebounceTimerRef.current) {
-            clearTimeout(switchDebounceTimerRef.current);
-        }
-
-        // 设置新的防抖定时器（800ms）
-        switchDebounceTimerRef.current = setTimeout(() => {
-            const targetModelId = pendingModelRef.current;
-            if (targetModelId && targetModelId !== selectedModel) {
-                console.log(`Debounced switch to: ${targetModelId}`);
-                executeModelSwitch(targetModelId);
-            } else {
-                // 如果最终选择的模型和当前相同，取消加载状态
-                setSwitchingModel(false);
-            }
-            switchDebounceTimerRef.current = null;
-        }, 800);
     };
 
     // 组件加载时获取Avatar列表
@@ -573,124 +414,305 @@ function HomeChatList({ themeStyles }) {
         fetchAvailableAvatars();
     }, []);
 
-    // 组件卸载时清理防抖定时器
-    useEffect(() => {
-        return () => {
-            if (switchDebounceTimerRef.current) {
-                clearTimeout(switchDebounceTimerRef.current);
-            }
-        };
-    }, []);
-
     return (
         <div style={{
-            flex: 6,
-            background: themeStyles?.chatListBackground || '#F7F9FB',
+            flex: '0 0 40%',
+            minWidth: 450,
+            maxWidth: 700,
+            background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%)',
+            backdropFilter: 'blur(10px)',
             borderRadius: 16,
             margin: 8,
-            padding: 16,
+            padding: 20,
             display: 'flex',
             flexDirection: 'column',
             position: 'relative',
-            transition: 'all 0.3s ease'
+            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+            border: '1px solid rgba(102, 126, 234, 0.1)',
+            boxShadow: '0 4px 20px rgba(102, 126, 234, 0.08)',
         }}>
-            {/* 左上角 AI 模型選擇 */}
-            <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 50 }}>
+            {/* Avatar切换加载覆盖层 */}
+            {switchingModel && (
+                <div style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: 'rgba(0, 0, 0, 0.85)',
+                    backdropFilter: 'blur(10px)',
+                    borderRadius: 16,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                }}>
+                    <div style={{
+                        width: 60,
+                        height: 60,
+                        border: '4px solid rgba(102, 126, 234, 0.2)',
+                        borderTop: '4px solid #667eea',
+                        borderRadius: '50%',
+                        animation: 'spin 1s linear infinite',
+                        marginBottom: 24,
+                    }} />
+                    <h2 style={{
+                        color: 'white',
+                        fontSize: 24,
+                        fontWeight: 600,
+                        marginBottom: 12,
+                    }}>Switching Avatar...</h2>
+                    <p style={{
+                        color: '#cbd5e1',
+                        fontSize: 14,
+                        marginBottom: 4,
+                    }}>Stopping old service and starting new service</p>
+                    <p style={{
+                        color: '#94a3b8',
+                        fontSize: 12,
+                    }}>This may take 5-10 seconds, please wait</p>
+                    <p style={{
+                        color: '#94a3b8',
+                        fontSize: 12,
+                        fontStyle: 'italic',
+                    }}>Video will automatically reconnect when complete</p>
+                    <style>{`
+                        @keyframes spin {
+                            0% { transform: rotate(0deg); }
+                            100% { transform: rotate(360deg); }
+                        }
+                    `}</style>
+                </div>
+            )}
+            {/* 紧凑的AI模型选择器 */}
+            <div style={{ marginBottom: 12, zIndex: 10 }}>
+                <div style={{ 
+                    display: 'flex', 
+                    alignItems: 'center',
+                    gap: 8,
+                    marginBottom: 8,
+                }}>
+                    {/* 紧凑的标签和状态 */}
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        flex: 1,
+                    }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="#667eea"/>
+                            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z" stroke="#667eea" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                        <span style={{ 
+                            fontSize: 12, 
+                            fontWeight: 600, 
+                            color: '#475569',
+                        }}>
+                            Avatar
+                        </span>
+                        {/* 状态指示器 */}
+                        <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                        }}>
+                            <div style={{
+                                width: 4,
+                                height: 4,
+                                borderRadius: '50%',
+                                background: '#10b981',
+                                boxShadow: '0 0 4px rgba(16, 185, 129, 0.6)',
+                            }} />
+                            <span style={{
+                                fontSize: 10,
+                                color: '#10b981',
+                                fontWeight: 500,
+                            }}>Ready</span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* 紧凑的模型选择下拉框容器 */}
                 <div style={{ position: 'relative' }}>
-                    <select
-                        value={selectedModel}
-                        onChange={(e) => handleModelSwitch(e.target.value)}
-                        disabled={loadingAvatars}
+                    <div 
+                        onClick={() => setShowModelGrid(!showModelGrid)}
                         style={{
                             padding: '8px 12px',
+                            background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.08) 100%)',
+                            border: '1px solid rgba(102, 126, 234, 0.2)',
                             borderRadius: 8,
-                            border: `1px solid ${themeStyles?.inputBorder || '#E2E2E2'}`,
-                            background: themeStyles?.inputBackground || '#fff',
-                            fontSize: 14,
-                            fontWeight: 500,
-                            color: themeStyles?.inputColor || '#333',
-                            cursor: loadingAvatars ? 'not-allowed' : 'pointer',
-                            minWidth: 140,
-                            boxShadow: themeStyles?.shadow || '0 2px 8px rgba(0,0,0,0.1)',
-                            appearance: 'none',
-                            backgroundImage: `url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6,9 12,15 18,9'%3e%3c/polyline%3e%3c/svg%3e")`,
-                            backgroundRepeat: 'no-repeat',
-                            backgroundPosition: 'right 8px center',
-                            backgroundSize: '16px',
-                            paddingRight: '32px',
-                            transition: 'all 0.3s ease',
-                            opacity: loadingAvatars ? 0.6 : 1
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            minHeight: 32,
+                        }}
+                        onMouseEnter={(e) => {
+                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(102, 126, 234, 0.12) 0%, rgba(118, 75, 162, 0.12) 100%)';
+                            e.currentTarget.style.borderColor = 'rgba(102, 126, 234, 0.3)';
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.08) 100%)';
+                            e.currentTarget.style.borderColor = 'rgba(102, 126, 234, 0.2)';
                         }}
                     >
-                        {loadingAvatars ? (
-                            <option value="">Loading avatars...</option>
-                        ) : availableAvatars.length > 0 ? (
-                            availableAvatars.map(model => (
-                                <option key={model.id} value={model.id}>
-                                    {model.name}
-                                </option>
-                            ))
-                        ) : (
-                            <option value="">No avatars available</option>
-                        )}
-                    </select>
+                        {/* 模型名称 */}
+                        <span style={{ 
+                            fontSize: 12, 
+                            fontWeight: 500, 
+                            color: '#1e293b',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                        }}>
+                            {selectedModel || 'Select model...'}
+                        </span>
+                        <svg 
+                            width="14" 
+                            height="14" 
+                            viewBox="0 0 24 24" 
+                            fill="none" 
+                            xmlns="http://www.w3.org/2000/svg"
+                            style={{
+                                transition: 'transform 0.2s ease',
+                                transform: showModelGrid ? 'rotate(180deg)' : 'rotate(0deg)',
+                                flexShrink: 0,
+                            }}
+                        >
+                            <path d="M6 9l6 6 6-6" stroke="#667eea" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                    </div>
 
-                    {/* 切换状态指示器 */}
-                    {switchingModel && (
+                    {/* 紧凑的模型选择列表 */}
+                    {showModelGrid && (
                         <div style={{
                             position: 'absolute',
-                            top: '50%',
-                            right: '40px',
-                            transform: 'translateY(-50%)',
-                            width: 16,
-                            height: 16,
-                            border: '2px solid #e0e0e0',
-                            borderTop: '2px solid #1976d2',
-                            borderRadius: '50%',
-                            animation: 'spin 1s linear infinite'
-                        }}></div>
+                            top: '100%',
+                            left: 0,
+                            right: 0,
+                            marginTop: 4,
+                            padding: 8,
+                            background: '#ffffff',
+                            borderRadius: 8,
+                            border: '1px solid rgba(102, 126, 234, 0.2)',
+                            maxHeight: 200,
+                            overflowY: 'auto',
+                            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.15)',
+                            zIndex: 100,
+                        }}>
+                            {loadingAvatars ? (
+                                <div style={{ 
+                                    padding: 12, 
+                                    textAlign: 'center',
+                                    color: '#64748b',
+                                }}>
+                                    <div style={{
+                                        width: 20,
+                                        height: 20,
+                                        border: '2px solid #e5e7eb',
+                                        borderTop: '2px solid #667eea',
+                                        borderRadius: '50%',
+                                        margin: '0 auto 8px',
+                                        animation: 'spin 1s linear infinite',
+                                    }} />
+                                    <div style={{ fontSize: 11 }}>Loading...</div>
+                                </div>
+                            ) : availableAvatars.length > 0 ? (
+                                availableAvatars.map(model => (
+                                    <div
+                                        key={model.id}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleModelSwitch(model.id);
+                                        }}
+                                        style={{
+                                            padding: '8px 10px',
+                                            background: selectedModel === model.id 
+                                                ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
+                                                : 'transparent',
+                                            borderRadius: 6,
+                                            cursor: switchingModel ? 'not-allowed' : 'pointer',
+                                            transition: 'all 0.2s ease',
+                                            opacity: switchingModel ? 0.6 : 1,
+                                            marginBottom: 2,
+                                        }}
+                                        onMouseEnter={(e) => {
+                                            if (!switchingModel && selectedModel !== model.id) {
+                                                e.currentTarget.style.background = 'rgba(102, 126, 234, 0.08)';
+                                            }
+                                        }}
+                                        onMouseLeave={(e) => {
+                                            if (!switchingModel && selectedModel !== model.id) {
+                                                e.currentTarget.style.background = 'transparent';
+                                            }
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+                                            <div style={{ 
+                                                fontSize: 11, 
+                                                fontWeight: 500, 
+                                                color: selectedModel === model.id ? '#fff' : '#1e293b',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                whiteSpace: 'nowrap',
+                                            }}>
+                                                {model.name}
+                                            </div>
+                                            {selectedModel === model.id && (
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M20 6L9 17l-5-5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                                                </svg>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <div style={{ 
+                                    padding: 12, 
+                                    textAlign: 'center',
+                                    color: '#94a3b8',
+                                    fontSize: 11,
+                                }}>
+                                    No models available
+                                </div>
+                            )}
+                        </div>
                     )}
-
-                    <div style={{
-                        position: 'absolute',
-                        top: '100%',
-                        left: 0,
-                        background: themeStyles?.inputBackground || '#fff',
-                        borderRadius: 8,
-                        boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
-                        padding: '8px 0',
-                        marginTop: 4,
-                        minWidth: 200,
-                        display: 'none'
-                    }}>
-                        {availableAvatars.map(model => (
-                            <div key={model.id} style={{
-                                padding: '8px 12px',
-                                fontSize: 12,
-                                color: themeStyles?.placeholderColor || '#666',
-                                borderBottom: '1px solid #f0f0f0'
-                            }}>
-                                {model.description}
-                            </div>
-                        ))}
-                    </div>
                 </div>
             </div>
 
 
 
-            {/* 虛擬導師大頭像（改為方形視頻流+連接按鈕） */}
+            {/* 虛擬導師視頻區域 */}
             <div style={{
                 flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                borderRadius: 16,
+                overflow: 'hidden',
+                border: '2px solid rgba(102, 126, 234, 0.15)',
+                boxShadow: '0 8px 32px rgba(102, 126, 234, 0.15)',
+                background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%)',
+                position: 'relative',
                 minHeight: 0,
-                minWidth: 0
+                minWidth: 0,
             }}>
-                {/* ⚠️ 暂时移除initialLoading prop */}
-                <VideoAvatar ref={videoAvatarRef} switchingAvatar={switchingModel} /* initialLoading={initialLoading} */ />
+                <VideoAvatar />
             </div>
+            
+            {/* 添加动画样式 */}
+            <style jsx>{`
+                @keyframes pulse {
+                    0%, 100% {
+                        opacity: 1;
+                        transform: scale(1);
+                    }
+                    50% {
+                        opacity: 0.5;
+                        transform: scale(1.1);
+                    }
+                }
+            `}</style>
         </div>
     );
 }
