@@ -1,0 +1,12 @@
+2025-10-30 10:14:34,629 - werkzeug - WARNING -  * Debugger is active!
+2025-10-30 10:14:34,629 - werkzeug - INFO -  * Debugger PIN: 370-836-955
+2025-10-30 10:14:59,846 - werkzeug - INFO -  * Detected change in '/workspace/XYX/A/llm/api_interface.py', reloading
+2025-10-30 10:15:02,371 - werkzeug - WARNING -  * Debugger is active!
+2025-10-30 10:15:02,372 - werkzeug - INFO -  * Debugger PIN: 370-836-955
+2025-10-30 10:15:23,545 - werkzeug - INFO -  * Detected change in '/workspace/XYX/A/llm/ai_assistant_final.py', reloading
+2025-10-30 10:15:26,059 - werkzeug - WARNING -  * Debugger is active!
+2025-10-30 10:15:26,060 - werkzeug - INFO -  * Debugger PIN: 370-836-955
+2025-10-30 10:18:52,696 - werkzeug - INFO -  * Detected change in '/workspace/XYX/A/llm/ai_assistant_final.py', reloading
+2025-10-30 10:18:55,272 - werkzeug - WARNING -  * Debugger is active!
+2025-10-30 10:18:55,272 - werkzeug - INFO -  * Debugger PIN: 370-836-955
+2025-10-30 10:19:06,359 - werkzeug - INFO -  * Detected change in '/workspace/XYX/A/llm/api_interface.py', reloading

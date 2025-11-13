@@ -1,0 +1,31 @@
+# Python / notebooks
+__pycache__/
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+
+# OS / cache
+.DS_Store
+
+# Node
+node_modules/
+
+# Data / locks / checkpoints
+*.db
+*.db.lock
+*.sqlite
+*.sqlite3
+*.log
+*.jsonl
+
+# Env / secrets
+.env
+.env.*
+
+# Project-specific (按你项目实际情况微调)
+rag/.kb_test.db.lock
+llm/checkpoints.db
+backend/db/*.db
+capstone-project-25t3-9900-virtual-tutor-phase-2/
