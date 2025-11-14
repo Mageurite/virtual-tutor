@@ -30,7 +30,7 @@ const defaultAiModels = [
 ];
 
 // WebRTC Video Avatar Component (Square, with connection button in bottom right)
-function VideoAvatar({ style }) {
+const VideoAvatar = React.forwardRef(({ style }, ref) => {
     const videoRef = useRef(null);
     const pcRef = useRef(null);
     const [connected, setConnected] = useState(false);
@@ -81,6 +81,17 @@ function VideoAvatar({ style }) {
             localStorage.removeItem(LOCK_KEY);
         }
     };
+
+    // ⭐ 新增：暴露控制方法给父组件（用于avatar切换时重连）
+    React.useImperativeHandle(ref, () => ({
+        startConnection: async () => {
+            await startConnection();
+        },
+        stopConnection: () => {
+            stopConnection();
+        },
+        isConnected: () => connected,
+    }));
 
     // 啟動 WebRTC 連接
     const startConnection = async () => {
@@ -323,9 +334,15 @@ function VideoAvatar({ style }) {
             )}
         </div>
     );
-}
+});
+
+// 设置display name用于调试
+VideoAvatar.displayName = 'VideoAvatar';
 
 function HomeChatList({ themeStyles }) {
+    // ⭐ 新增：创建ref以控制VideoAvatar组件
+    const videoAvatarRef = useRef(null);
+
     // 从 localStorage 读取保存的模型选择
     const [selectedModel, setSelectedModel] = useState(() => {
         return localStorage.getItem('selectedAvatarModel') || '';
@@ -391,12 +408,33 @@ function HomeChatList({ themeStyles }) {
 
         setSwitchingModel(true);
         try {
+            // ⭐ 第1步：如果已连接，断开旧的WebRTC连接
+            const wasConnected = videoAvatarRef.current?.isConnected?.();
+            if (wasConnected) {
+                console.log('Avatar switching: disconnecting old connection...');
+                videoAvatarRef.current?.stopConnection?.();
+                // 等待连接完全断开
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+
+            // ⭐ 第2步：启动新的Avatar实例
+            console.log(`Starting new avatar: ${modelId}`);
             const result = await adminService.startAvatar(modelId);
+
             if (result.success) {
                 setSelectedModel(modelId);
                 localStorage.setItem('selectedAvatarModel', modelId);
                 setShowModelGrid(false);
-                console.log(`Successfully switched to avatar: ${modelId}`);
+                console.log(`Avatar started successfully: ${modelId}`);
+
+                // ⭐ 第3步：如果原来是连接状态，自动重新连接
+                if (wasConnected) {
+                    // 等待后端完全完成avatar切换
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    console.log('Reconnecting to new avatar...');
+                    await videoAvatarRef.current?.startConnection?.();
+                    console.log('Reconnected to new avatar successfully');
+                }
             } else {
                 console.error('Failed to switch avatar:', result.message);
                 alert(`Failed to switch avatar: ${result.message || 'Unknown error'}`);
@@ -697,7 +735,8 @@ function HomeChatList({ themeStyles }) {
                 minHeight: 0,
                 minWidth: 0,
             }}>
-                <VideoAvatar />
+                {/* ⭐ 修改：添加ref以支持avatar切换时自动重连 */}
+                <VideoAvatar ref={videoAvatarRef} />
             </div>
             
             {/* 添加动画样式 */}
