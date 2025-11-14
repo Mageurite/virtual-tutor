@@ -115,43 +115,45 @@ class EdgeTTS(BaseTTS):
         """异步流式TTS转换，边生成边播放（支持重试）"""
         voicename = self.opt.REF_FILE
         text, textevent = msg
-        
+
         t_start = time.time()
         logger.info(f'[EdgeTTS] Starting TTS for text: {text[:50]}...')
-        
+
         # 重试配置（增强网络容错）
         max_retries = 5  # 从3次增加到5次
         retry_delay = 1.5  # 从1秒增加到1.5秒
-        
+        any_audio_sent = False  # Track if we've sent any audio data
+
         for attempt in range(max_retries):
             try:
                 if attempt > 0:
                     logger.warning(f'[EdgeTTS] Retry attempt {attempt}/{max_retries-1}')
                     await asyncio.sleep(retry_delay)
-                
+
                 communicate = edge_tts.Communicate(text, voicename)
-                
+
                 first_chunk = True
                 chunk_count = 0
-                
+
                 # 流式接收音频块
                 async for chunk in communicate.stream():
                     if chunk["type"] == "audio" and self.state == State.RUNNING:
                         chunk_data = chunk["data"]
                         chunk_count += 1
-                        
+                        any_audio_sent = True
+
                         if first_chunk:
                             elapsed = time.time() - t_start
                             logger.info(f'[EdgeTTS] Time to first audio chunk: {elapsed:.4f}s')
                             first_chunk = False
-                        
+
                         # 立即处理这个音频块，边接收边播放
-                        await self._process_audio_chunk(chunk_data, text, textevent, 
+                        await self._process_audio_chunk(chunk_data, text, textevent,
                                                         is_first=chunk_count==1)
-                        
+
                     elif chunk["type"] == "WordBoundary":
                         pass
-                
+
                 # 成功完成，处理缓冲区中剩余的音频
                 if len(self.audio_buffer) > 0:
                     eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
@@ -160,32 +162,49 @@ class EdgeTTS(BaseTTS):
                     final_chunk = np.concatenate([self.audio_buffer, padding])
                     self.parent.put_audio_frame(final_chunk, eventpoint)
                     self.audio_buffer = np.array([], dtype=np.float32)
+                    logger.info(f'[EdgeTTS] Sent final buffer with {len(self.audio_buffer) + len(padding)} samples')
                 else:
                     # 发送结束信号
                     eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
                     self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
-                
+
                 total_time = time.time() - t_start
                 logger.info(f'[EdgeTTS] ✅ Total TTS time: {total_time:.4f}s, chunks: {chunk_count}')
-                
+
                 # 成功，跳出重试循环
                 break
-                
+
             except asyncio.TimeoutError:
                 logger.error(f'[EdgeTTS] ⏱️ Network Timeout on attempt {attempt+1}/{max_retries} (检查网络连接)')
                 if attempt == max_retries - 1:
                     logger.error(f'[EdgeTTS] ❌ Max retries reached after {max_retries} attempts, TTS failed due to network timeout')
-                    # 发送静音作为回退
-                    eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
-                    self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
+                    # 如果已经发送过音频，不发送静音；否则发送结束信号
+                    if not any_audio_sent:
+                        eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                        self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
+                    else:
+                        logger.info('[EdgeTTS] Audio was partially sent, not sending silence to avoid gaps')
             except Exception as e:
                 error_type = type(e).__name__
                 logger.error(f'[EdgeTTS] ❌ {error_type} on attempt {attempt+1}/{max_retries}: {e}')
                 if attempt == max_retries - 1:
                     logger.exception(f'[EdgeTTS] ❌ Max retries reached after {max_retries} attempts, TTS conversion failed')
-                    # 发送静音作为回退
-                    eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
-                    self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
+                    # 如果已经发送过音频，确保发送结束信号；否则发送静音
+                    if any_audio_sent:
+                        # 如果缓冲区中还有数据，发送出去
+                        if len(self.audio_buffer) > 0:
+                            padding = np.zeros(self.chunk - len(self.audio_buffer), dtype=np.float32)
+                            final_chunk = np.concatenate([self.audio_buffer, padding])
+                            eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                            self.parent.put_audio_frame(final_chunk, eventpoint)
+                            self.audio_buffer = np.array([], dtype=np.float32)
+                        else:
+                            eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                            self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
+                    else:
+                        # 没有发送过任何音频，发送静音
+                        eventpoint = {'status':'end', 'text':text, 'msgevent':textevent}
+                        self.parent.put_audio_frame(np.zeros(self.chunk, np.float32), eventpoint)
     
     async def _process_audio_chunk(self, chunk_data: bytes, text: str, textevent, is_first: bool):
         """处理单个音频块，立即转换并发送"""
@@ -707,11 +726,12 @@ class TacotronTTS(BaseTTS):
         else:
             # Default scale factor for tacotron
             prompt_text = "45"
-        
+
         payload = {
             'tts_text': text,
             'prompt_text': prompt_text
         }
+        file_handle = None  # Track opened file for proper cleanup
         try:
             # Tacotron server requires prompt_wav file, use a dummy file if reffile is not available
             # Support both absolute and relative paths, and filenames in ref_audio directory
@@ -728,42 +748,44 @@ class TacotronTTS(BaseTTS):
                         reffile_full_path = potential_path
                     else:
                         logger.warning(f"Reference audio file not found: {reffile} (tried {potential_path})")
-            
+
             if reffile_full_path:
-                files = [('prompt_wav', ('prompt_wav', open(reffile_full_path, 'rb'), 'application/octet-stream'))]
+                file_handle = open(reffile_full_path, 'rb')
+                files = [('prompt_wav', ('prompt_wav', file_handle, 'application/octet-stream'))]
             else:
                 # Create a dummy file if no reference file is provided
                 logger.warning(f"Using dummy file for Tacotron (reffile: {reffile})")
                 dummy_file = BytesIO(b'RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00D\xac\x00\x00\x88X\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00')
                 files = [('prompt_wav', ('prompt_wav', dummy_file, 'application/octet-stream'))]
-            
+
             res = requests.request("POST", f"{server_url}/generate", data=payload, files=files, stream=True)
-            
+
             end = time.perf_counter()
-            logger.info(f"tacotron Time to make POST: {end-start}s")
+            logger.info(f"[Tacotron] Time to make POST: {end-start}s")
 
             if res.status_code != 200:
-                logger.error("Error:%s", res.text)
+                logger.error(f"[Tacotron] ✗ Error response: {res.text}")
                 return
-                
+
             first = True
-        
+
             for chunk in res.iter_content(chunk_size=None): # Read entire response for wav file
                 if first:
                     end = time.perf_counter()
-                    logger.info(f"tacotron Time to first chunk: {end-start}s")
+                    logger.info(f"[Tacotron] Time to first chunk: {end-start}s")
                     first = False
                 if chunk and self.state==State.RUNNING:
                     yield chunk
         except Exception as e:
-            logger.exception('tacotron')
+            logger.exception('[Tacotron] ✗ Exception during TTS generation')
         finally:
-            # Close file if opened
-            if reffile_full_path:
+            # Properly close file handle if opened
+            if file_handle:
                 try:
-                    files[0][1][1].close()
-                except:
-                    pass
+                    file_handle.close()
+                    logger.debug('[Tacotron] Reference audio file closed')
+                except Exception as e:
+                    logger.warning(f'[Tacotron] Failed to close reference audio file: {e}')
 
     def stream_tts(self,audio_stream,msg):
         text,textevent = msg
@@ -773,22 +795,22 @@ class TacotronTTS(BaseTTS):
         for chunk in audio_stream:
             if chunk is not None and len(chunk) > 0:
                 audio_data += chunk
-        
+
         if len(audio_data) > 0:
             try:
                 # Read WAV file from bytes
                 byte_stream = BytesIO(audio_data)
                 stream, sample_rate = sf.read(byte_stream)
                 stream = stream.astype(np.float32)
-                
+
                 # Handle multi-channel audio
                 if stream.ndim > 1:
                     stream = stream[:, 0]
-                
+
                 # Resample if needed
                 if sample_rate != self.sample_rate and len(stream) > 0:
                     stream = resampy.resample(x=stream, sr_orig=sample_rate, sr_new=self.sample_rate)
-                
+
                 # Send audio in chunks
                 streamlen = stream.shape[0]
                 idx = 0
@@ -800,11 +822,31 @@ class TacotronTTS(BaseTTS):
                     self.parent.put_audio_frame(stream[idx:idx+self.chunk], eventpoint)
                     streamlen -= self.chunk
                     idx += self.chunk
+
+                # 修复：处理最后不足一个chunk的音频数据（防止音频被丢弃）
+                if streamlen > 0:
+                    # 有剩余音频数据，填充到完整chunk大小后发送
+                    remaining_audio = stream[idx:]
+                    padding = np.zeros(self.chunk - len(remaining_audio), dtype=np.float32)
+                    final_chunk = np.concatenate([remaining_audio, padding])
+                    eventpoint = {'status':'end','text':text,'msgevent':textevent}
+                    self.parent.put_audio_frame(final_chunk, eventpoint)
+                    logger.info(f'[Tacotron] Sent final audio chunk with {len(remaining_audio)} samples (padded to {self.chunk})')
+                else:
+                    # 所有数据已发送完毕
+                    eventpoint = {'status':'end','text':text,'msgevent':textevent}
+                    self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)
+                    logger.info(f'[Tacotron] ✓ TTS generation complete for text: {text[:50]}...')
             except Exception as e:
                 logger.exception('tacotron stream_tts error')
-        
-        eventpoint = {'status':'end','text':text,'msgevent':textevent}
-        self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)
+                # 异常时仍然发送结束信号
+                eventpoint = {'status':'end','text':text,'msgevent':textevent}
+                self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)
+        else:
+            # 没有收到音频数据
+            logger.warning(f'[Tacotron] No audio data received for text: {text[:50]}...')
+            eventpoint = {'status':'end','text':text,'msgevent':textevent}
+            self.parent.put_audio_frame(np.zeros(self.chunk,np.float32),eventpoint)
 
 ###########################################################################################
 
