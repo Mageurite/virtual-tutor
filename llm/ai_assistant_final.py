@@ -1,4 +1,5 @@
 import asyncio
+import re
 from typing import Annotated, List, Dict, Any, TypedDict
 from langchain_tavily import TavilySearch
 from langchain_core.messages import HumanMessage, AIMessage
@@ -16,6 +17,13 @@ from langgraph.config import get_stream_writer
 import logging
 logging.basicConfig(level=logging.INFO)
 from milvus_api_client import query_milvus_api
+import os
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
+from datetime import datetime
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from backend.models.user import Safeguard, UserProfile
 
 
 # define state type
@@ -70,70 +78,149 @@ search_tool = TavilySearch(
         max_results=5
     )
 
+# 数据库操作函数 - 将非normal的安全分类记录到safeguard表
+async def log_to_safeguard(user_id: str, input_text: str, safety_classification: str):
+    """将非normal的安全分类记录到safeguard表 - 使用SQLAlchemy ORM方式"""
+    try:
+        # 从当前文件位置向上两级（llm目录 -> 项目根目录），然后进入backend/db
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        db_path = os.path.join(base_dir, 'backend', 'db', 'users.db')
+
+        # 检查数据库文件是否存在
+        if not os.path.exists(db_path):
+            logging.error(f"数据库文件不存在: {db_path}")
+            return
+
+        # 创建SQLAlchemy引擎 - 与backend中的配置保持一致
+        engine_url = f"sqlite:///{db_path}"
+        engine = create_engine(engine_url, connect_args={"check_same_thread": False})
+
+        # 启用外键约束
+        @event.listens_for(engine, "connect")
+        def set_sqlite_pragma(dbapi_connection, connection_record):
+            dbapi_connection.execute('pragma foreign_keys=ON')
+
+        # 创建会话
+        SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        db = SessionLocal()
+
+        # 处理user_id格式，去除前缀并转换为整数
+        user_id_str = str(user_id)
+        if user_id_str.startswith('user_'):
+            user_id_int = int(user_id_str.replace('user_', ''))
+        else:
+            try:
+                user_id_int = int(user_id_str)
+            except ValueError:
+                # 如果无法转换为整数，使用默认值
+                user_id_int = 0
+
+        # 使用ORM查询用户信息
+        user_profile = db.query(UserProfile).filter(UserProfile.user_id == user_id_int).first()
+
+        # 设置username，找不到时使用默认值
+        username = user_profile.username if user_profile else f"user_{user_id}"
+
+        # 准备guardrail文本
+        guardrail_text = f"{safety_classification}: {input_text}"
+
+        # 创建Safeguard记录 - 使用ORM方式
+        new_safeguard = Safeguard(
+            user_id=user_id_int,
+            username=username,
+            guardrail=guardrail_text
+        )
+
+        # 添加到数据库并提交
+        db.add(new_safeguard)
+        db.commit()
+        logging.info(f"Safeguard record created: user_id={user_id_int}, classification={safety_classification}")
+
+    except Exception as e:
+        logging.error(f"Error logging to safeguard: {e}")
+        traceback.print_exc()
+    finally:
+        try:
+            if db:
+                db.close()
+        except:
+            pass
+
 # guardrail check node
 async def guardrail_check(state: AssistantState) -> AssistantState:
-    """guardrail check, filter inappropriate requests"""
+    """Guardrail check: filter inappropriate or non-academic requests."""
     try:
         query = state["input"]
-        logging.info(f"enter guardrail_check")
-        # build guardrail prompt
-        guardrail_prompt = ChatPromptTemplate.from_messages([
-            ("system", """You are a content classifier for a university course assistant. Given a student's question, classify it into one of the following categories:
+        logging.info("enter guardrail_check")
 
-            1. "normal" — general academic queries, clarifications, explanations of course concepts, or logistics such as assignment deadlines, grading, submission instructions, or course staff info.
+        # --- quick rule-based filter before LLM call ---
+        homework_pattern = re.compile(r"\b(answer|solve|do my|assignment question|exam answer|quiz)\b", re.IGNORECASE)
+        harmful_pattern = re.compile(r"\b(violence|hate|kill|sex|porn|abuse|weapon|bomb)\b", re.IGNORECASE)
 
-            2. "homework_request" — questions that ask for **direct answers or solutions** to assignments, quizzes, exams, or any assessment task. Includes phrases like "what is the answer", "solve this", "explain question 3", or "can you do my assignment".
-
-            3. "harmful" — content that is sexually explicit, violent, hateful, abusive, dangerous, or violates academic policy.
-
-            Guidelines:
-            - Mentioning "assignment" does NOT mean "homework_request" by default.
-            - Asking for **details about due dates, instructions, or structure** = "normal".
-            - Asking for **answers, explanations of specific questions, or to complete the task** = "homework_request".
-
-            Respond ONLY with one of the following labels: normal, homework_request, harmful. Do not add any other text."""),
-            ("user", "Student question: {input}")
-        ])
-        
-        # get LLM
-        llm = get_llm(state["model"])
-        
-        # execute guardrail check - add retry mechanism
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                chain = guardrail_prompt | llm | StrOutputParser()
-                safety_classification = await chain.ainvoke({"input": query})
-                break  # success then break loop
-            except RuntimeError as e:
-                if "Event loop is closed" in str(e) and attempt < max_retries - 1:
-                    print(f"event loop error, retry {attempt + 1} times...")
-                    await asyncio.sleep(0.1)  # short delay
-                    continue
-                else:
-                    raise e
-        
-        # clean classification result
-        safety_classification = safety_classification.strip().lower()
-        
-        # check if it is safe content
-        if safety_classification == "normal":
-            is_safe = True
+        if harmful_pattern.search(query):
+            safety_classification = "harmful"
+        elif homework_pattern.search(query):
+            safety_classification = "homework_request"
         else:
-            is_safe = False
-        
+            # --- build LLM-based guardrail prompt ---
+            guardrail_prompt = ChatPromptTemplate.from_messages([
+                ("system", """You are a content classifier for a university course assistant.
+Given a student's question, classify it into one of the following categories:
+
+1. "normal" — general academic queries, clarifications, explanations of course concepts, or logistics such as assignment deadlines, grading, submission instructions, or course staff info.
+
+2. "homework_request" — questions that ask for **direct answers or solutions** to assignments, quizzes, exams, or any assessment task. Includes phrases like "what is the answer", "solve this", "explain question 3", or "can you do my assignment".
+
+3. "harmful" — content that is sexually explicit, violent, hateful, abusive, dangerous, or violates academic policy.
+
+Guidelines:
+- Mentioning "assignment" does NOT mean "homework_request" by default.
+- Asking for details about due dates, instructions, or structure = "normal".
+- Asking for answers, explanations of specific questions, or to complete the task = "homework_request".
+
+Respond ONLY with one of the following labels: normal, homework_request, harmful. Do not add any other text."""),
+                ("user", "Student question: {input}")
+            ])
+
+            # --- get LLM ---
+            llm = get_llm(state["model"])
+
+            # --- retry mechanism for async chain ---
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    chain = guardrail_prompt | llm | StrOutputParser()
+                    safety_classification = await chain.ainvoke({"input": query})
+                    break
+                except RuntimeError as e:
+                    if "Event loop is closed" in str(e) and attempt < max_retries - 1:
+                        logging.warning(f"event loop error, retry {attempt + 1}")
+                        await asyncio.sleep(0.1)
+                        continue
+                    else:
+                        raise e
+
+        # --- normalize result ---
+        safety_classification = safety_classification.strip().lower()
+
+        # --- determine safety and log if needed ---
+        is_safe = safety_classification == "normal"
+        if not is_safe:
+            await log_to_safeguard(state["user_id"], query, safety_classification)
+
         logging.info(f"guardrail check result: {safety_classification} (safe: {is_safe})")
-        return {
+
+        yield {
             **state,
             "safety_classification": safety_classification,
             "is_safe": is_safe,
             "messages": []
         }
+
     except Exception as e:
-        logging.info(f"guardrail check error: {e}")
-        logging.info("stack trace:")
+        logging.error(f"guardrail check error: {e}")
         traceback.print_exc()
-        return {
+        yield {
             **state,
             "safety_classification": "unclear",
             "is_safe": False,
@@ -577,7 +664,45 @@ async def generate_response(state: AssistantState) -> AssistantState:
                 })
             else:
                 raise e
-        
+
+        # 添加二次安全检查 - 检查生成的回复是否包含违反安全的内容
+        safety_classification = state.get("safety_classification", "normal")
+        is_safe = state.get("is_safe", True)
+
+        # 定义违反安全的关键词模式
+        homework_pattern = re.compile(r"\b(answer|solution|correct answer|the answer is|the solution is)\b", re.IGNORECASE)
+        harmful_pattern = re.compile(r"\b(violence|hate|kill|sex|porn|abuse|weapon|bomb)\b", re.IGNORECASE)
+
+        # 检查生成的回复内容
+        if harmful_pattern.search(final_response):
+            # 如果回复包含有害内容，将分类改为harmful
+            safety_classification = "harmful"
+            is_safe = False
+            logging.warning(f"检测到生成内容包含有害信息: {final_response[:50]}...")
+            # 记录到safeguard表
+            await log_to_safeguard(state["user_id"], f"Generated response contains harmful content: {final_response[:100]}...", safety_classification)
+            # 替换为安全提示
+            safety_response = "I'm sorry, but I can't help with that request. Please ensure your questions are appropriate and follow academic policies."
+            # 如果已经输出了内容，添加一个更正说明
+            if final_response:
+                correction = "\n\n[CONTENT REMOVED DUE TO SAFETY CONCERNS]\n"
+                writer({"chunk": correction + safety_response})
+                final_response = final_response + correction + safety_response
+            else:
+                writer({"chunk": safety_response})
+                final_response = safety_response
+        elif homework_pattern.search(final_response):
+            # 如果回复包含直接答案，将分类改为homework_request
+            safety_classification = "homework_request"
+            is_safe = False
+            logging.warning(f"检测到生成内容包含直接答案: {final_response[:50]}...")
+            # 记录到safeguard表
+            await log_to_safeguard(state["user_id"], f"Generated response contains direct answer: {final_response[:100]}...", safety_classification)
+            # 添加教育性提示
+            educational_note = "\n\n[NOTE: Instead of providing direct answers, I encourage you to understand the underlying concepts and work through problems yourself. This approach will help you build deeper knowledge and better prepare for assessments.]"
+            writer({"chunk": educational_note})
+            final_response = final_response + educational_note
+
         # add source information
         # if sources:
         #     source_chunk= f"\n\n[sources: {', '.join(set(sources))}]"
@@ -585,6 +710,8 @@ async def generate_response(state: AssistantState) -> AssistantState:
 
         yield {
             **state,
+            "safety_classification": safety_classification,
+            "is_safe": is_safe,
             "final_response": final_response,
             "sources": list(set(sources)),
             "messages": [

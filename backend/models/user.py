@@ -61,3 +61,14 @@ class UserActionLog(db.Model):
     details = db.Column(db.JSON)  # Details of changes (for update)
 
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)  # Action timestamp
+
+
+# Safeguard table: stores safety classification logs for guardrail checks
+class Safeguard(db.Model):
+    __tablename__ = 'safeguard'
+
+    id = db.Column(db.Integer, primary_key=True)  # Primary key
+    user_id = db.Column(db.Integer, nullable=False)  # ID of the user who made the request
+    username = db.Column(db.String(50))  # Username of the user
+    guardrail = db.Column(db.Text)  # Content safety classification and original input
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)  # Log timestamp

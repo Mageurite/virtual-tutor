@@ -1,4 +1,4 @@
-from models.user import db
+from .user import db
 from datetime import datetime
 
 # Session table: stores conversation sessions for each user

@@ -30,10 +30,12 @@ import os
 os.environ.setdefault('TAVILY_API_KEY', 'dummy-key-for-import')
 
 from ai_assistant_final import (
-    AssistantState, 
+    AssistantState,
     get_llm,
     get_stream_writer,
-    query_milvus_api
+    query_milvus_api,
+    guardrail_check,
+    block_response
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -156,53 +158,8 @@ async def fast_query_rewrite(state: AssistantState) -> AssistantState:
 
 
 # ============================================================================
-# 优化2：异步安全检查（不阻塞主流程）
+# 优化1: 简化query rewrite
 # ============================================================================
-
-async def async_guardrail_check(state: AssistantState) -> AssistantState:
-    """异步安全检查 - 在后台运行，不阻塞"""
-    
-    async def background_check():
-        """后台安全检查"""
-        try:
-            prompt = ChatPromptTemplate.from_messages([
-                ("system", """Classify if the input is safe:
-- normal: regular question
-- harmful: inappropriate content
-Output only: normal/harmful"""),
-                ("user", "{input}")
-            ])
-            
-            llm = get_llm(state["model"])
-            chain = prompt | llm | StrOutputParser()
-            
-            result = await chain.ainvoke({"input": state["input"]})
-            
-            if "harmful" in result.lower():
-                logging.warning(f" Harmful content detected: {state['input'][:50]}...")
-                # 实际应用中应该中断生成，这里只记录
-                state["safety_classification"] = "harmful"
-                state["is_safe"] = False
-            else:
-                logging.info(" Safety check passed")
-                state["safety_classification"] = "normal"
-                state["is_safe"] = True
-                
-        except Exception as e:
-            logging.error(f"Async safety check error: {e}")
-            # 出错时默认安全
-            state["is_safe"] = True
-    
-    # 启动后台任务，不等待
-    asyncio.create_task(background_check())
-    
-    # 立即返回，继续主流程
-    logging.info(" Safety check running in background, continuing main flow")
-    return {
-        "is_safe": True,  # 假设安全，后台会验证
-        "safety_classification": "checking"
-    }
-
 
 # ============================================================================
 # 优化3：并行RAG和分类
@@ -402,26 +359,46 @@ Respond concisely and in an academic tone."""),  # 添加简洁要求
 
 def create_optimized_workflow():
     """创建优化的AI助手工作流"""
-    
+
     workflow = StateGraph(AssistantState)
-    
+
     # 添加节点
-    workflow.add_node("async_guardrail", async_guardrail_check)  # 异步，不阻塞
-    workflow.add_node("fast_rewrite", fast_query_rewrite)        # 快速改写
+    workflow.add_node("guardrail_check", guardrail_check)    # 安全检查（同步，必须阻塞）
+    workflow.add_node("block_response", block_response)       # 拦截响应
+    workflow.add_node("fast_rewrite", fast_query_rewrite)     # 快速改写
     workflow.add_node("parallel_classify_retrieve", parallel_classify_and_retrieve)  # 并行
-    workflow.add_node("generate", generate_response)              # 流式生成
-    
-    # 定义流程 - 关键：跳过阻塞步骤，使用并行
-    workflow.set_entry_point("fast_rewrite")
-    
-    # 安全检查在后台运行（不阻塞主流程）
-    workflow.add_edge(START, "async_guardrail")
-    
+    workflow.add_node("generate", generate_response)          # 流式生成
+
+    # 路由函数：根据安全检查结果决定下一步
+    def route_after_guardrail(state: AssistantState) -> str:
+        """根据安全检查结果路由"""
+        classification = state.get("safety_classification", "normal")
+        if classification == "normal":
+            return "safe"
+        else:
+            return "unsafe"
+
+    # 定义流程 - 安全检查必须在最前面
+    workflow.add_edge(START, "guardrail_check")
+
+    # 根据安全检查结果分流
+    workflow.add_conditional_edges(
+        "guardrail_check",
+        route_after_guardrail,
+        {
+            "safe": "fast_rewrite",      # 安全 -> 继续正常流程
+            "unsafe": "block_response"   # 不安全 -> 拦截
+        }
+    )
+
+    # 拦截分支直接结束
+    workflow.add_edge("block_response", END)
+
     # 主流程：快速改写 → 并行分类+检索 → 生成
     workflow.add_edge("fast_rewrite", "parallel_classify_retrieve")
     workflow.add_edge("parallel_classify_retrieve", "generate")
     workflow.add_edge("generate", END)
-    
+
     return workflow
 
 
