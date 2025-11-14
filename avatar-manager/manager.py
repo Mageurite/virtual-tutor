@@ -177,7 +177,45 @@ class AvatarManager:
             # 其他异常，记录详细信息但保守地认为端口不可用
             logger.error(f"检查端口 {port} 状态时发生异常: {e}", exc_info=True)
             return False
-    
+
+    def _wait_for_port_binding(self, port: int, timeout: int = 30) -> bool:
+        """等待端口真正被subprocess bind（socket成功监听）
+
+        通过主动轮询检查，验证subprocess是否已成功绑定到指定端口
+        这替代了之前依赖time.sleep()的不可靠方式
+
+        Args:
+            port: 端口号
+            timeout: 最大等待时间（秒）
+
+        Returns:
+            True if port successfully bound and listening, False if timeout
+        """
+        import socket
+        start_time = time.time()
+        poll_interval = 0.1  # 100ms轮询间隔
+
+        while time.time() - start_time < timeout:
+            try:
+                # 尝试连接到该端口，如果成功说明socket已listening
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(0.5)
+                result = sock.connect_ex(('127.0.0.1', port))
+                sock.close()
+
+                if result == 0:
+                    elapsed = time.time() - start_time
+                    logger.info(f"✓ 端口 {port} socket已成功bind (耗时: {elapsed:.2f}秒)")
+                    return True
+            except Exception as e:
+                logger.debug(f"Socket验证异常 (端口{port}): {type(e).__name__}")
+
+            time.sleep(poll_interval)
+
+        elapsed = time.time() - start_time
+        logger.error(f"✗ 端口 {port} socket验证超时 (等待{elapsed:.1f}秒,超时{timeout}秒)")
+        return False
+
     def _get_gpu_memory_info(self, gpu_id: int) -> Optional[dict]:
         """获取GPU显存信息
         
@@ -590,10 +628,10 @@ class AvatarManager:
                     shell=True,
                     executable='/bin/bash'
                 )
-                
-                # 等待一小段时间确认启动
-                time.sleep(2)
-                
+
+                # 第一步：快速检查进程是否立即崩溃（缩短为1秒）
+                time.sleep(1)
+
                 if process.poll() is not None:
                     # 进程已退出，启动失败
                     # 读取日志文件的最后几行
@@ -603,25 +641,53 @@ class AvatarManager:
                             error_msg = ''.join(lines[-10:])  # 最后10行
                     except:
                         error_msg = "无法读取日志"
-                    # 清理预占和正在分配的端口
+                    # ✓ 立即释放端口
                     if actual_avatar_name in self.avatar_map and self.avatar_map[actual_avatar_name] == avatar_id:
                         del self.avatar_map[actual_avatar_name]
                     self._allocating_ports.discard(port)
-                    raise Exception(f"Avatar启动失败，查看日志: {log_file_path}\n{error_msg[:500]}")
-                
-                # 创建实例对象（保存真实Avatar名称）
+                    raise Exception(f"Avatar启动失败（立即退出），查看日志: {log_file_path}\n{error_msg[:500]}")
+
+                # 第二步：主动验证socket已真正bind ✓ 这替代了原来的2秒sleep，消除竞态条件
+                # 给予最多29秒（加上第一步的1秒共30秒）用于socket绑定
+                if not self._wait_for_port_binding(port, timeout=29):
+                    # socket未能在规定时间内bind
+                    logger.error(f"✗ 端口 {port} socket绑定验证失败，终止进程PID {process.pid}")
+                    try:
+                        parent = psutil.Process(process.pid)
+                        children = parent.children(recursive=True)
+
+                        # 先杀所有子进程
+                        for child in children:
+                            try:
+                                logger.info(f"   杀死子进程 PID: {child.pid}")
+                                os.kill(child.pid, signal.SIGKILL)
+                            except:
+                                pass
+
+                        # 再杀父进程
+                        os.kill(process.pid, signal.SIGKILL)
+                    except Exception as kill_err:
+                        logger.warning(f"杀死进程失败: {kill_err}")
+
+                    # ✓ 立即释放端口
+                    if actual_avatar_name in self.avatar_map and self.avatar_map[actual_avatar_name] == avatar_id:
+                        del self.avatar_map[actual_avatar_name]
+                    self._allocating_ports.discard(port)
+                    raise Exception(f"Avatar socket绑定超时（{port}），进程已杀死")
+
+                # 第三步：socket已验证成功，安全地创建实例对象
                 instance = AvatarInstance(avatar_id, port, gpu_id, process, real_avatar_name)
                 instance.connections = 1  # 初始连接数为1
                 self.instances[avatar_id] = instance
-                
+
                 # 建立real_avatar_name到instance_id的映射（用于实例共享）
                 self.avatar_map[actual_avatar_name] = avatar_id
-                
-                # 从正在分配中移除端口（实例已成功创建）
+
+                # ✓ 现在安全地从"正在分配中"移除端口（socket已confirmed绑定）
                 self._allocating_ports.discard(port)
-                
-                logger.info(f" Avatar {avatar_id} 启动成功 (PID: {process.pid}, 真实名称: {actual_avatar_name})")
-                
+
+                logger.info(f"✓ Avatar {avatar_id} 启动成功 (PID: {process.pid}, 端口: {port}, 真实名称: {actual_avatar_name})")
+
                 return instance.get_info()
                 
             except Exception as e:
