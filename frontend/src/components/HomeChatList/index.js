@@ -107,6 +107,55 @@ const VideoAvatar = React.forwardRef(({ style }, ref) => {
             return;
         }
         setLoading(true);
+        
+        // 🆕 在建立 WebRTC 连接前，先确保 avatar 实例已启动
+        try {
+            const token = localStorage.getItem('token');
+            
+            // 检查是否有已选择的 avatar
+            const selectedAvatarId = localStorage.getItem('selectedAvatarModel');
+            if (!selectedAvatarId) {
+                console.warn('No avatar selected, will use default avatar');
+            }
+            
+            // 尝试启动 avatar（如果已经启动则会复用现有实例）
+            const avatarToStart = selectedAvatarId || 'test_yongen'; // 使用选中的或默认的
+            console.log(`🚀 Ensuring avatar '${avatarToStart}' is running...`);
+            
+            const startResponse = await fetch(`${config.BACKEND_URL}/api/avatar/start`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: new URLSearchParams({
+                    avatar_name: avatarToStart
+                })
+            });
+            
+            if (!startResponse.ok) {
+                const errorData = await startResponse.json();
+                throw new Error(errorData.msg || `Failed to start avatar: ${startResponse.status}`);
+            }
+            
+            const startResult = await startResponse.json();
+            console.log('✅ Avatar instance ready:', startResult);
+            
+            // 如果是新启动的实例，给它一点时间完成初始化
+            if (startResult.is_new_instance) {
+                console.log('⏳ New instance started, waiting for initialization...');
+                await new Promise(resolve => setTimeout(resolve, 2000));
+            }
+            
+        } catch (avatarStartError) {
+            console.error('❌ Failed to ensure avatar is running:', avatarStartError);
+            setLoading(false);
+            releaseLock();
+            alert(`无法启动 Avatar 实例：${avatarStartError.message}\n\n请检查服务是否正常运行。`);
+            return;
+        }
+        
+        // 继续建立 WebRTC 连接
         let pc;
         let stopped = false;
         const rtcConfig = {
