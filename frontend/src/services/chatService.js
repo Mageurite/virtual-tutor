@@ -1,6 +1,8 @@
 import { http, errorHandler } from '../utils/request';
+import config from '../config';
 
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8203/api';
+// Use config.js for consistent port configuration
+const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || `${config.BACKEND_URL}/api`;
 
 const API_ENDPOINTS = {
     CHAT: '/chat',

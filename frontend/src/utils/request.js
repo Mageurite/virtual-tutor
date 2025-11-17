@@ -1,8 +1,10 @@
 import axios from 'axios';
+import config from '../config';
 
 // Create axios instance
+// Use config.js for consistent port configuration (auto-generated from ports_config.py)
 const request = axios.create({
-    baseURL: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8203/api', // Backend API base URL
+    baseURL: process.env.REACT_APP_API_BASE_URL || `${config.BACKEND_URL}/api`,
     timeout: 300000, // 5-minute default timeout, suitable for long-running Avatar operations
     headers: {
         'Content-Type': 'application/json',

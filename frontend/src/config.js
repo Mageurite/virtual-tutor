@@ -1,5 +1,7 @@
 // API Configuration
-// 简单直接的配置，在运行时获取hostname
+// 🤖 Auto-generated from ports_config.py - DO NOT EDIT MANUALLY
+// Run: python scripts/generate_frontend_config.py to regenerate
+
 const config = {
     get BACKEND_URL() {
         const host = (typeof window !== 'undefined' && window.location) ? window.location.hostname : 'localhost';
@@ -20,4 +22,3 @@ const config = {
 };
 
 export default config;
-
