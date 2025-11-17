@@ -1,167 +1,180 @@
-# Avatar Manager - 多实例管理系统
+# Avatar Manager - Multi-Instance Management System
 
-## 🎯 功能
+## 🎯 Overview
 
-支持同时运行多个Avatar实例，每个实例独立运行，互不影响。
+Avatar Manager is a service that manages multiple concurrent avatar instances, enabling multi-user support with instance pooling, dynamic port allocation, and automatic lifecycle management.
 
-**当前配置**: 最多5个Avatar并发
+**Current Configuration**: Maximum 5 concurrent avatars
 
-## 📁 文件结构
+## ✨ Key Features
+
+- **Instance Pooling**: Reuse avatar instances when multiple users select the same avatar
+- **Dynamic Port Allocation**: Automatically assigns ports starting from 8615
+- **GPU Memory Management**: Monitor GPU memory and prevent OOM crashes
+- **Thread-Safe Operations**: Concurrent request handling with locks and atomic operations
+- **Health Monitoring**: Periodic health checks with auto-restart on failures
+- **Graceful Shutdown**: Connection counting and graceful instance termination
+- **Idle Timeout**: Automatically closes unused instances after 30 minutes (configurable)
+
+## 📁 File Structure
 
 ```
 avatar-manager/
-├── config.py           # 配置文件
-├── manager.py          # 核心管理模块
-├── api.py              # REST API服务
-├── monitor.py          # GPU监控模块
-├── test_manager.py     # 测试脚本
-├── start.sh            # 启动脚本
-├── logs/               # 日志目录
-└── README.md           # 本文件
+├── config.py           # Configuration file
+├── manager.py          # Core management module
+├── api.py              # REST API service
+├── monitor.py          # GPU monitoring module
+├── test_manager.py     # Test script
+├── start.sh            # Startup script
+├── logs/               # Log directory
+└── README.md           # This file
 ```
 
-## 🚀 快速开始
+## 🚀 Quick Start
 
-### 1. 安装依赖
+### 1. Install Dependencies
 
 ```bash
 pip install flask flask-cors psutil nvidia-ml-py3
 ```
 
-### 2. 启动服务
+### 2. Start Service
 
 ```bash
 cd avatar-manager
 ./start.sh
 
-# 或手动启动
+# Or manually start
 python3 api.py
 ```
 
-服务将在端口8607启动。
+Service will start on port **8607**.
 
-### 3. 测试功能
+### 3. Test Functionality
 
 ```bash
-# 基础测试
+# Basic test
 python3 test_manager.py
 
-# 健康检查
+# Health check
 python3 test_manager.py health
 
-# 查看状态
+# View status
 python3 test_manager.py status
 
-# 列出Avatar
+# List avatars
 python3 test_manager.py list
 
-# 启动Avatar
-python3 test_manager.py start test_yongen
+# Start avatar
+python3 test_manager.py start test_yongen g
 
-# 停止Avatar
+# Stop avatar
 python3 test_manager.py stop test_yongen
 ```
 
-## 📡 API端点
+## 📡 API Endpoints
 
-### 健康检查
+### Health Check
 ```bash
 GET /health
 ```
 
-### 启动Avatar
+**Response:**
+```json
+{
+  "status": "ok",
+  "timestamp": "2025-11-17T10:30:00"
+}
+```
+
+### Start Avatar (with Instance Pooling)
 ```bash
 POST /avatar/start
 Content-Type: application/json
 
 {
-  "avatar_id": "g_user_1",      # 实例ID（唯一）
-  "avatar_name": "g"            # 真实Avatar名称（可共享）
+  "avatar_id": "g_user_1",      # Unique instance ID
+  "avatar_name": "g"            # Real avatar name (can be shared)
 }
 ```
 
-**说明**: 如果多个用户的`avatar_name`相同，将自动复用同一个实例
+**Key Features:**
+- **Instance Reuse**: If another user already uses avatar "g", returns the same instance
+- **Connection Counting**: Tracks number of active connections per instance
+- **Auto-Start**: Launches new instance only if no existing instance for that avatar
+- **Port Allocation**: Dynamically assigns available ports (8615-8619)
 
-### 断开Avatar连接（优雅关闭）
+**Response:**
+```json
+{
+  "status": "success",
+  "message": "Avatar reused successfully",
+  "data": {
+    "avatar_id": "g_user_1",
+    "port": 8615,
+    "gpu": 1,
+    "webrtc_url": "http://localhost:8615/offer",
+    "connections": 2,
+    "is_new": false
+  }
+}
+```
+
+### Disconnect Avatar (Graceful Shutdown)
 ```bash
 POST /avatar/disconnect
 Content-Type: application/json
 
 {
-  "avatar_name": "g"    # 通过真实名称断开
+  "avatar_name": "g"    # Real avatar name
 }
 ```
 
-**说明**: 减少连接计数，只有当连接数为0时才关闭实例
+**Behavior:**
+- Decrements connection count by 1
+- Only stops instance when connections reach 0
+- Enables safe multi-user disconnection
 
-### 停止Avatar
+### Stop Avatar (Force Terminate)
 ```bash
 POST /avatar/stop
 Content-Type: application/json
 
 {
   "avatar_id": "test_yongen",
-  "force": true    # true=立即关闭，false=检查连接数
+  "force": true    # true=immediate, false=check connections
 }
 ```
 
-### 列出所有Avatar
+### List All Avatars
 ```bash
 GET /avatar/list
 ```
 
-### 获取系统状态
+**Response:**
+```json
+{
+  "status": "success",
+  "data": [
+    {
+      "avatar_id": "g_user_1",
+      "real_avatar_name": "g",
+      "port": 8615,
+      "gpu": 1,
+      "running": true,
+      "connections": 2,
+      "uptime_seconds": 3600
+    }
+  ]
+}
+```
+
+### Get System Status
 ```bash
 GET /status
 ```
 
-### 获取Avatar信息
-```bash
-GET /avatar/info/<avatar_id>
-```
-
-### 重启Avatar
-```bash
-POST /avatar/restart
-Content-Type: application/json
-
-{
-  "avatar_id": "test_yongen"
-}
-```
-
-### 停止所有Avatar
-```bash
-POST /avatar/stop-all
-```
-
-## ⚙️ 配置说明
-
-编辑 `config.py` 修改配置：
-
-```python
-# 最大Avatar数量
-MAX_AVATARS = 5
-
-# 主要使用的GPU
-PRIMARY_GPU = 0
-
-# API端口
-API_PORT = 8607
-
-# Avatar起始端口
-BASE_PORT = 8615
-```
-
-## 📊 监控
-
-API提供GPU监控功能：
-
-```bash
-curl http://localhost:8607/status
-```
-
-返回示例：
+**Response:**
 ```json
 {
   "status": "success",
@@ -173,117 +186,305 @@ curl http://localhost:8607/status
     },
     "gpu": [
       {
-        "gpu_id": 0,
-        "name": "NVIDIA GeForce RTX 3090",
+        "gpu_id": 1,
+        "name": "NVIDIA A100",
         "memory": {
-          "total_gb": 24.0,
-          "used_gb": 8.5,
-          "free_gb": 15.5,
-          "usage_percent": 35.4
-        },
-        "temperature_celsius": 45
+          "total_gb": 40.0,
+          "used_gb": 12.5,
+          "free_gb": 27.5,
+          "usage_percent": 31.3
+        }
       }
     ]
   }
 }
 ```
 
-## 🔧 故障排查
-
-### 问题1: 启动失败
-
-**可能原因**:
-- lip-sync路径不正确
-- avatar_id不存在
-- GPU不可用
-
-**解决方法**:
+### Get Avatar Info
 ```bash
-# 检查lip-sync路径
-ls ../lip-sync/app.py
-
-# 检查avatar列表
-ls ../lip-sync/data/avatars/
-
-# 检查GPU
-nvidia-smi
+GET /avatar/info/<avatar_id>
 ```
 
-### 问题2: 端口被占用
-
-**解决方法**:
+### Restart Avatar
 ```bash
-# 修改config.py中的BASE_PORT或API_PORT
-# 或关闭占用端口的进程
+POST /avatar/restart
+Content-Type: application/json
+
+{
+  "avatar_id": "test_yongen"
+}
+```
+
+### Stop All Avatars
+```bash
+POST /avatar/stop-all
+```
+
+## ⚙️ Configuration
+
+Edit `config.py` to modify settings:
+
+```python
+# Maximum avatar instances
+MAX_AVATARS = 5
+
+# Primary GPU (1 = second GPU, avoiding GPU 0 used by LLM)
+PRIMARY_GPU = 1
+BACKUP_GPU = 0
+
+# Ports (imported from ports_config.py for centralized management)
+API_PORT = AVATAR_MANAGER_API_PORT  # 8607
+BASE_PORT = AVATAR_BASE_PORT        # 8615
+
+# Avatar startup configuration
+AVATAR_CONFIG = {
+    'transport': 'webrtc',
+    'model': 'musetalk',
+    'max_session': 100,  # Max concurrent connections per instance
+    'tts': 'edgetts',
+    'tts_server': f'http://127.0.0.1:{TTS_PORT}'
+}
+
+# Timeouts
+STARTUP_TIMEOUT = 30      # Avatar startup timeout (seconds)
+IDLE_TIMEOUT = 1800       # Auto-close after 30 min idle (0=disable)
+HEALTH_CHECK_INTERVAL = 60  # Health check frequency (seconds)
+
+# Paths
+LIP_SYNC_PATH = '../lip-sync'
+AVATAR_DATA_PATH = '../lip-sync/data/avatars'
+CONDA_ENV = '/workspace/conda/envs/avatar'
+```
+
+**Port Management:**
+- All ports are centrally configured in `/ports_config.py`
+- Changes to ports automatically propagate to all services
+- See [PORT_CONFIG_GUIDE.md](../PORT_CONFIG_GUIDE.md) for details
+
+## 📊 Monitoring & Health Checks
+
+### Real-time Monitoring
+
+```bash
+curl http://localhost:8607/status
+```
+
+**Monitored Metrics:**
+- Avatar instance count and availability
+- GPU memory usage per GPU
+- Individual instance health status
+- Connection counts per avatar
+- Uptime statistics
+
+### Automatic Health Checks
+
+- **Frequency**: Every 60 seconds (configurable)
+- **Port Availability**: Checks if avatar ports respond
+- **Process Status**: Verifies avatar processes are running
+- **Auto-Restart**: Automatically restarts failed instances
+- **GPU Memory**: Monitors VRAM to prevent OOM
+
+### Idle Instance Cleanup
+
+- **Idle Detection**: Tracks last activity time per instance
+- **Auto-Shutdown**: Closes avatars idle for 30+ minutes
+- **Connection-Safe**: Never closes avatars with active connections
+- **Configurable**: Set `IDLE_TIMEOUT = 0` to disable
+
+## 🔧 Troubleshooting
+
+### Issue 1: Startup Failure
+
+**Possible Causes:**
+- Incorrect lip-sync path
+- Avatar ID doesn't exist
+- GPU unavailable
+- Conda environment not found
+
+**Solutions:**
+```bash
+# Verify lip-sync path
+ls ../lip-sync/app.py
+
+# Check available avatars
+ls ../lip-sync/data/avatars/
+
+# Check GPU status
+nvidia-smi
+
+# Verify conda environment
+conda env list | grep avatar
+```
+
+### Issue 2: Port Already in Use
+
+**Solutions:**
+```bash
+# Option 1: Modify BASE_PORT or API_PORT in ports_config.py
+# Then regenerate frontend config
+python scripts/generate_frontend_config.py
+
+# Option 2: Kill process using the port
 lsof -i :8607
 kill <PID>
 ```
 
-### 问题3: 显存不足
+### Issue 3: GPU Out of Memory
 
-**解决方法**:
-- 减少MAX_AVATARS
-- 使用模型量化
-- 清理其他GPU进程
+**Solutions:**
+- Reduce `MAX_AVATARS` in config.py
+- Use GPU 1 instead of GPU 0 (set `PRIMARY_GPU = 1`)
+- Close other GPU processes
+- Enable model quantization
+- Monitor with `nvidia-smi` before starting
 
-## 📝 注意事项
+### Issue 4: Instance Won't Stop
 
-1. **Avatar ID**: 必须在 `lip-sync/data/avatars/` 目录中存在
-2. **端口范围**: BASE_PORT 到 BASE_PORT+MAX_AVATARS-1
-3. **GPU分配**: 所有Avatar默认使用GPU 0，可在config.py中修改
-4. **资源限制**: 每个Avatar约占用4GB显存和5GB内存
+**Cause:** Zombie processes or untracked PIDs
 
-## 🎓 使用示例
+**Solution:**
+```bash
+# Force kill all avatar processes
+pkill -f "app.py.*--avatar_id"
 
-### Python示例
+# Or use stop-all endpoint
+curl -X POST http://localhost:8607/avatar/stop-all
+```
+
+### Issue 5: Redis Connection Error
+
+**Cause:** Backend expects Redis for user-avatar mappings
+
+**Solution:**
+```bash
+# Start Redis if not running
+redis-server &
+
+# Verify Redis is running
+redis-cli ping
+# Should return: PONG
+```
+
+## 📝 Important Notes
+
+1. **Avatar Names**: Must exist in `lip-sync/data/avatars/` directory
+2. **Port Range**: Uses BASE_PORT to BASE_PORT+MAX_AVATARS-1 (8615-8619)
+3. **GPU Allocation**: 
+   - Primary GPU 1 (avoid GPU 0 used by LLM)
+   - Backup GPU 0 if GPU 1 unavailable
+4. **Resource Requirements**: 
+   - ~4GB VRAM per avatar instance
+   - ~5GB RAM per avatar instance
+   - Ensure 20GB+ free VRAM for 5 concurrent avatars
+5. **Instance Pooling**:
+   - Same `avatar_name` = reused instance
+   - Different `avatar_id` but same `avatar_name` = shared instance
+   - Connection counting prevents premature shutdown
+6. **Thread Safety**:
+   - Port allocation uses locks to prevent race conditions
+   - Redis Hash ensures multi-worker consistency
+
+## 🎓 Usage Examples
+
+### Python Client Example
 
 ```python
 import requests
 
 BASE_URL = "http://localhost:8607"
 
-# 启动Avatar
+# Start avatar with instance pooling
 response = requests.post(
     f"{BASE_URL}/avatar/start",
-    json={"avatar_id": "test_yongen"}
+    json={
+        "avatar_id": "test_yongen_user_1",  # Unique instance ID
+        "avatar_name": "test_yongen"         # Real avatar name
+    }
 )
 
 if response.status_code == 200:
-    data = response.json()
-    print(f"启动成功:")
-    print(f"  端口: {data['data']['port']}")
-    print(f"  WebRTC URL: {data['data']['webrtc_url']}")
+    data = response.json()['data']
+    print(f"Avatar Started:")
+    print(f"  Instance ID: {data['avatar_id']}")
+    print(f"  Port: {data['port']}")
+    print(f"  WebRTC URL: {data['webrtc_url']}")
+    print(f"  Connections: {data['connections']}")
+    print(f"  Is New: {data['is_new']}")
 
-# 查看状态
+# Check system status
 response = requests.get(f"{BASE_URL}/status")
-status = response.json()
-print(f"运行中: {status['data']['manager']['running']}/5")
+status = response.json()['data']
+print(f"Running: {status['manager']['running']}/{status['manager']['max']}")
 
-# 停止Avatar
+# Graceful disconnect (decrements connection count)
+requests.post(
+    f"{BASE_URL}/avatar/disconnect",
+    json={"avatar_name": "test_yongen"}
+)
+
+# Force stop (ignores connections)
 requests.post(
     f"{BASE_URL}/avatar/stop",
-    json={"avatar_id": "test_yongen"}
+    json={"avatar_id": "test_yongen_user_1", "force": True}
 )
 ```
 
-### cURL示例
+### cURL Examples
 
 ```bash
-# 启动Avatar
+# Start avatar
 curl -X POST http://localhost:8607/avatar/start \
   -H "Content-Type: application/json" \
-  -d '{"avatar_id": "test_yongen"}'
+  -d '{
+    "avatar_id": "test_yongen_user_1",
+    "avatar_name": "test_yongen"
+  }'
 
-# 查看状态
-curl http://localhost:8607/status | python3 -m json.tool
+# Get status
+curl http://localhost:8607/status | jq .
 
-# 列出Avatar
-curl http://localhost:8607/avatar/list | python3 -m json.tool
+# List all avatars
+curl http://localhost:8607/avatar/list | jq .
 
-# 停止Avatar
+# Disconnect gracefully
+curl -X POST http://localhost:8607/avatar/disconnect \
+  -H "Content-Type: application/json" \
+  -d '{"avatar_name": "test_yongen"}'
+
+# Force stop
 curl -X POST http://localhost:8607/avatar/stop \
   -H "Content-Type: application/json" \
-  -d '{"avatar_id": "test_yongen"}'
+  -d '{"avatar_id": "test_yongen_user_1", "force": true}'
+```
+
+### Multi-User Scenario Example
+
+```python
+# User 1 starts avatar "g"
+requests.post(BASE_URL + "/avatar/start", json={
+    "avatar_id": "g_user_1",
+    "avatar_name": "g"
+})
+# Result: New instance on port 8615, connections=1
+
+# User 2 starts same avatar "g"
+requests.post(BASE_URL + "/avatar/start", json={
+    "avatar_id": "g_user_2", 
+    "avatar_name": "g"
+})
+# Result: Reuses port 8615, connections=2
+
+# User 1 disconnects
+requests.post(BASE_URL + "/avatar/disconnect", json={
+    "avatar_name": "g"
+})
+# Result: connections=1, instance still running
+
+# User 2 disconnects
+requests.post(BASE_URL + "/avatar/disconnect", json={
+    "avatar_name": "g"
+})
+# Result: connections=0, instance auto-closes after idle timeout
 ```
 
 ## 🔄 后续集成
