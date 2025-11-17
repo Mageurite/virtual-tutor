@@ -8,7 +8,7 @@ import os
 
 # Add parent directory to path to import ports_config
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ports_config import (
+from scripts.ports_config import (
     BACKEND_PORT,
     LIVE_SERVER_PORT,
     AVATAR_BASE_PORT,
