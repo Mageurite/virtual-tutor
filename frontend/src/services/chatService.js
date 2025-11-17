@@ -1,7 +1,10 @@
 import { http, errorHandler } from '../utils/request';
 
+const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8203/api';
+
 const API_ENDPOINTS = {
     CHAT: '/chat',
+    CHAT_STREAM: '/chat/stream',
     CREATE_SESSION: '/chat/new',
     LIST_SESSIONS: '/chat/history',
     GET_MESSAGES: '/message/list',
@@ -23,6 +26,81 @@ class ChatService {
             return { success: true, data: res, message: 'Chat success' };
         } catch (error) {
             return { success: false, error: errorHandler.handleApiError(error), message: errorHandler.showError(error) };
+        }
+    }
+
+    /**
+     * 流式发送聊天消息
+     * @param {FormData} formData - 包含 message/session_id
+     * @param {Function} onChunk - 接收每个chunk的回调函数
+     * @param {Function} onComplete - 完成时的回调
+     * @param {Function} onError - 错误时的回调
+     */
+    async chatStream(formData, onChunk, onComplete, onError) {
+        try {
+            const token = localStorage.getItem('token');
+            
+            const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.CHAT_STREAM}`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Accept': 'text/event-stream'
+                    // Don't set Content-Type, let browser set it for FormData with boundary
+                },
+                body: formData
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let fullText = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                    if (line.startsWith('data: ')) {
+                        try {
+                            const data = JSON.parse(line.slice(6));
+                            
+                            if (data.chunk) {
+                                fullText += data.chunk;
+                                if (onChunk) {
+                                    onChunk(data.chunk, fullText);
+                                }
+                            }
+                            
+                            if (data.status === 'finished') {
+                                if (onComplete) {
+                                    onComplete(fullText);
+                                }
+                                return { success: true, data: { text_output: fullText }, message: 'Chat success' };
+                            }
+                        } catch (e) {
+                            console.warn('Failed to parse SSE data:', line, e);
+                        }
+                    }
+                }
+            }
+
+            if (onComplete) {
+                onComplete(fullText);
+            }
+            return { success: true, data: { text_output: fullText }, message: 'Chat success' };
+
+        } catch (error) {
+            console.error('Stream chat error:', error);
+            if (onError) {
+                onError(error);
+            }
+            return { success: false, error: error.message, message: 'Chat failed' };
         }
     }
 

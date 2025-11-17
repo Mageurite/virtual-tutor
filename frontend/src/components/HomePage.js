@@ -123,39 +123,83 @@ function HomePage(props) {
         fetchMessages(id);
     };
 
-    // Send message
+    // Send message with streaming support
     const handleSendMessage = async (text) => {
         if (!selectedChatId || !text) return;
-        // 1. Insert locally immediately
+        
+        const userMsgId = Date.now();
+        const aiMsgId = Date.now() + 1;
+        
+        // 1. Insert user message locally
         setSessionMessages(prev => {
             const prevMsgs = prev[selectedChatId] || [];
             const newMsgs = [
                 ...prevMsgs,
-                { id: Date.now(), from: 'user', text, pending: true }
+                { id: userMsgId, from: 'user', text }
             ];
             setMessages(newMsgs);
             return { ...prev, [selectedChatId]: newMsgs };
         });
-        // 2. Call backend
+        
+        // 2. Create placeholder for AI response
+        setSessionMessages(prev => {
+            const prevMsgs = prev[selectedChatId] || [];
+            const newMsgs = [
+                ...prevMsgs,
+                { id: aiMsgId, from: 'mentor', text: '', streaming: true }
+            ];
+            setMessages(newMsgs);
+            return { ...prev, [selectedChatId]: newMsgs };
+        });
+        
+        // 3. Call backend with streaming
         const formData = new FormData();
         formData.append('message', text);
         formData.append('session_id', selectedChatId);
-        const res = await chatService.chat(formData);
-        // 3. Complete after receiving reply
-        if (res.success && res.data && res.data.text_output) {
-            setSessionMessages(prev => {
-                const prevMsgs = prev[selectedChatId] || [];
-                // 移除 pending
-                const filtered = prevMsgs.filter(m => !m.pending);
-                const newMsgs = [
-                    ...filtered,
-                    { id: Date.now() + 1, from: 'user', text },
-                    { id: Date.now() + 2, from: 'mentor', text: res.data.text_output }
-                ];
-                setMessages(newMsgs);
-                return { ...prev, [selectedChatId]: newMsgs };
-            });
-        }
+        
+        await chatService.chatStream(
+            formData,
+            // onChunk: 每次收到新内容时更新
+            (chunk, fullText) => {
+                setSessionMessages(prev => {
+                    const prevMsgs = prev[selectedChatId] || [];
+                    const newMsgs = prevMsgs.map(m => 
+                        m.id === aiMsgId 
+                            ? { ...m, text: fullText, streaming: true }
+                            : m
+                    );
+                    setMessages(newMsgs);
+                    return { ...prev, [selectedChatId]: newMsgs };
+                });
+            },
+            // onComplete: 完成时移除streaming标记
+            (fullText) => {
+                setSessionMessages(prev => {
+                    const prevMsgs = prev[selectedChatId] || [];
+                    const newMsgs = prevMsgs.map(m => 
+                        m.id === aiMsgId 
+                            ? { ...m, text: fullText, streaming: false }
+                            : m
+                    );
+                    setMessages(newMsgs);
+                    return { ...prev, [selectedChatId]: newMsgs };
+                });
+            },
+            // onError: 错误处理
+            (error) => {
+                console.error('Stream error:', error);
+                setSessionMessages(prev => {
+                    const prevMsgs = prev[selectedChatId] || [];
+                    const newMsgs = prevMsgs.map(m => 
+                        m.id === aiMsgId 
+                            ? { ...m, text: '抱歉，回复时出现错误。请重试。', streaming: false, error: true }
+                            : m
+                    );
+                    setMessages(newMsgs);
+                    return { ...prev, [selectedChatId]: newMsgs };
+                });
+            }
+        );
     };
 
     // 發送文件

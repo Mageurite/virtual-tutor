@@ -116,17 +116,62 @@ class AvatarSessionManager:
                         logger.error(f"❌ Redis save failed for user {user_id}: {e}")
     
     def get_user_port(self, user_id: int) -> int:
-        """获取用户的Avatar端口"""
+        """获取用户的Avatar端口（多worker安全：优先从Redis读取）"""
+        user_id_str = str(user_id)
+        
+        # 🔧 多worker环境：优先从Redis读取（避免worker间状态不一致）
+        if self.ENABLE_REDIS_PERSISTENCE:
+            redis = self._get_redis()
+            if redis:
+                try:
+                    user_info_bytes = redis.hget(self.REDIS_KEY, user_id_str)
+                    if user_info_bytes:
+                        user_info_str = user_info_bytes.decode('utf-8') if isinstance(user_info_bytes, bytes) else user_info_bytes
+                        user_info = json.loads(user_info_str)
+                        port = user_info.get('port')
+                        # 同时更新本地缓存
+                        with self._lock:
+                            if user_id_str not in self.user_avatar_map:
+                                self.user_avatar_map[user_id_str] = user_info
+                                self.port_user_map[port] = user_id
+                        return port
+                except Exception as e:
+                    logger.warning(f"⚠️ Failed to read user {user_id} from Redis: {e}")
+        
+        # Fallback: 从内存读取
         with self._lock:
-            session = self.user_avatar_map.get(str(user_id))
+            session = self.user_avatar_map.get(user_id_str)
             if session:
                 return session["port"]
             return None  # 返回None而不是默认端口，让调用者决定
     
     def get_user_avatar(self, user_id: int) -> dict:
-        """获取用户的Avatar信息"""
+        """获取用户的Avatar信息（多worker安全：优先从Redis读取）"""
+        user_id_str = str(user_id)
+        
+        # 🔧 多worker环境：优先从Redis读取
+        if self.ENABLE_REDIS_PERSISTENCE:
+            redis = self._get_redis()
+            if redis:
+                try:
+                    user_info_bytes = redis.hget(self.REDIS_KEY, user_id_str)
+                    if user_info_bytes:
+                        user_info_str = user_info_bytes.decode('utf-8') if isinstance(user_info_bytes, bytes) else user_info_bytes
+                        user_info = json.loads(user_info_str)
+                        # 同时更新本地缓存
+                        with self._lock:
+                            if user_id_str not in self.user_avatar_map:
+                                self.user_avatar_map[user_id_str] = user_info
+                                port = user_info.get('port')
+                                if port:
+                                    self.port_user_map[port] = user_id
+                        return user_info
+                except Exception as e:
+                    logger.warning(f"⚠️ Failed to read user {user_id} avatar info from Redis: {e}")
+        
+        # Fallback: 从内存读取
         with self._lock:
-            return self.user_avatar_map.get(str(user_id))
+            return self.user_avatar_map.get(user_id_str)
     
     def get_user_by_port(self, port: int) -> int:
         """根据端口获取用户ID"""
