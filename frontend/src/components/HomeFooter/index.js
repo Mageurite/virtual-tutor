@@ -224,7 +224,7 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                 throw new Error('Authentication token not found');
             }
 
-            const response = await fetch(`${config.BACKEND_URL}/api/upload`, {
+            const response = await fetch(`${config.BACKEND_URL}/api/chat/upload`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -761,75 +761,88 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                             </div>
                         ) : userFiles.length > 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                                {userFiles.map((filename, index) => (
-                                    <div key={index} style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        padding: '16px 20px',
-                                        background: '#F9FAFB',
-                                        borderRadius: 12,
-                                        border: '1px solid #E5E7EB',
-                                        transition: 'all 0.2s',
-                                    }} onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = '#F3F4F6';
-                                        e.currentTarget.style.borderColor = '#9146FF';
-                                    }} onMouseLeave={(e) => {
-                                        e.currentTarget.style.background = '#F9FAFB';
-                                        e.currentTarget.style.borderColor = '#E5E7EB';
-                                    }}>
-                                        <div style={{ 
-                                            marginRight: 16,
-                                            fontSize: 24,
+                                {userFiles.map((file, index) => {
+                                    // Handle both string (old format) and object (new format)
+                                    const filename = typeof file === 'string' ? file : (file.filename || 'Unknown file');
+                                    const fileType = typeof file === 'object' ? file.file_type : 'document';
+                                    const fileSize = typeof file === 'object' && file.size 
+                                        ? `${(file.size / 1024).toFixed(1)} KB` 
+                                        : '';
+                                    
+                                    return (
+                                        <div key={index} style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            padding: '16px 20px',
+                                            background: '#F9FAFB',
+                                            borderRadius: 12,
+                                            border: '1px solid #E5E7EB',
+                                            transition: 'all 0.2s',
+                                        }} onMouseEnter={(e) => {
+                                            e.currentTarget.style.background = '#F3F4F6';
+                                            e.currentTarget.style.borderColor = '#9146FF';
+                                        }} onMouseLeave={(e) => {
+                                            e.currentTarget.style.background = '#F9FAFB';
+                                            e.currentTarget.style.borderColor = '#E5E7EB';
                                         }}>
-                                            📄
-                                        </div>
-                                        <div style={{ flex: 1 }}>
                                             <div style={{ 
-                                                fontWeight: 600, 
-                                                color: '#1F2937', 
-                                                fontSize: 14,
-                                                marginBottom: 4,
+                                                marginRight: 16,
+                                                fontSize: 24,
                                             }}>
-                                                {filename}
+                                                {fileType === 'image' ? '🖼️' : 
+                                                 fileType === 'audio' ? '🎵' : 
+                                                 fileType === 'document' ? '📄' : '📎'}
                                             </div>
-                                            <div style={{ 
-                                                fontSize: 12, 
-                                                color: '#6B7280',
-                                            }}>
-                                                {filename.split('.').pop()?.toUpperCase() || 'Unknown'} file
+                                            <div style={{ flex: 1 }}>
+                                                <div style={{ 
+                                                    fontWeight: 600, 
+                                                    color: '#1F2937', 
+                                                    fontSize: 14,
+                                                    marginBottom: 4,
+                                                }}>
+                                                    {filename}
+                                                </div>
+                                                <div style={{ 
+                                                    fontSize: 12, 
+                                                    color: '#6B7280',
+                                                }}>
+                                                    {filename && typeof filename === 'string' 
+                                                        ? filename.split('.').pop()?.toUpperCase() || 'Unknown' 
+                                                        : 'Unknown'} file
+                                                    {fileSize && ` • ${fileSize}`}
+                                                </div>
                                             </div>
-                                        </div>
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleDeleteFile(filename);
-                                            }}
-                                            disabled={deletingFiles.has(filename)}
-                                            style={{
-                                                background: deletingFiles.has(filename) ? '#D1D5DB' : '#EF4444',
-                                                color: '#fff',
-                                                border: 'none',
-                                                borderRadius: 8,
-                                                padding: '10px 12px',
-                                                cursor: deletingFiles.has(filename) ? 'not-allowed' : 'pointer',
-                                                transition: 'all 0.2s',
-                                                marginLeft: 12,
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                            }}
-                                            onMouseEnter={(e) => {
-                                                if (!deletingFiles.has(filename)) {
-                                                    e.target.style.background = '#DC2626';
-                                                    e.target.style.transform = 'scale(1.05)';
-                                                }
-                                            }}
-                                            onMouseLeave={(e) => {
-                                                if (!deletingFiles.has(filename)) {
-                                                    e.target.style.background = '#EF4444';
-                                                    e.target.style.transform = 'scale(1)';
-                                                }
-                                            }}
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleDeleteFile(filename);
+                                                }}
+                                                disabled={deletingFiles.has(filename)}
+                                                style={{
+                                                    background: deletingFiles.has(filename) ? '#D1D5DB' : '#EF4444',
+                                                    color: '#fff',
+                                                    border: 'none',
+                                                    borderRadius: 8,
+                                                    padding: '10px 12px',
+                                                    cursor: deletingFiles.has(filename) ? 'not-allowed' : 'pointer',
+                                                    transition: 'all 0.2s',
+                                                    marginLeft: 12,
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                }}
+                                                onMouseEnter={(e) => {
+                                                    if (!deletingFiles.has(filename)) {
+                                                        e.target.style.background = '#DC2626';
+                                                        e.target.style.transform = 'scale(1.05)';
+                                                    }
+                                                }}
+                                                onMouseLeave={(e) => {
+                                                    if (!deletingFiles.has(filename)) {
+                                                        e.target.style.background = '#EF4444';
+                                                        e.target.style.transform = 'scale(1)';
+                                                    }
+                                                }}
                                             title={deletingFiles.has(filename) ? "Deleting..." : "Delete file"}
                                         >
                                             {deletingFiles.has(filename) ? (
@@ -846,7 +859,8 @@ function HomeFooter({ onSendMessage, onSendFile, onNewChat, themeStyles }) {
                                             )}
                                         </button>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         ) : (
                             <div style={{ 

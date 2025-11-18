@@ -212,7 +212,7 @@ if __name__ == '__main__':
     import os
     # 导入统一端口配置
     sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-    from ports_config import LLM_PORT
+    from scripts.ports_config import LLM_PORT
     
     # 优先使用命令行参数，否则使用统一配置
     port = int(sys.argv[1]) if len(sys.argv) > 1 else LLM_PORT

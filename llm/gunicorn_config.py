@@ -5,7 +5,7 @@ import sys
 
 # Import unified port configuration
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from ports_config import LLM_PORT
+from scripts.ports_config import LLM_PORT
 
 # Number of workers
 # LLM service is resource-intensive, don't use too many workers

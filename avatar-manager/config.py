@@ -4,7 +4,7 @@ import sys
 import os
 # 添加项目根目录到路径，以便导入统一端口配置
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from ports_config import AVATAR_BASE_PORT, AVATAR_MANAGER_API_PORT, TTS_PORT, TTS_TACOTRON_PORT, get_tts_port_for_model
+from scripts.ports_config import AVATAR_BASE_PORT, AVATAR_MANAGER_API_PORT, TTS_PORT, TTS_TACOTRON_PORT, get_tts_port_for_model
 
 # Avatar管理配置
 MAX_AVATARS = 5  # 最大Avatar数量

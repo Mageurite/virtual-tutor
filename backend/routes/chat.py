@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 # 导入统一端口配置
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
-from scripts.ports_config import LLM_PORT, AVATAR_BASE_PORT, get_llm_url
+from scripts.ports_config import LLM_PORT, AVATAR_BASE_PORT, RAG_PORT, get_llm_url, get_rag_url
 
 # Blueprint for chat-related routes
 chat_bp = Blueprint("chat", __name__)
@@ -239,6 +239,168 @@ def chat():
     return jsonify(response_data), 200
 
 
+@chat_bp.route("/chat/upload", methods=["POST"])
+@jwt_required()
+@token_in_redis_required
+@refresh_redis_only
+def upload_file():
+    """Handle file uploads, save them, and create a message record."""
+    user_email = get_jwt_identity()
+    user = User.query.filter_by(email=user_email).first()
+    if not user:
+        return jsonify(msg="User not found"), 404
+
+    if 'file' not in request.files:
+        return jsonify(msg="No file part in the request"), 400
+
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify(msg="No file selected for uploading"), 400
+
+    # Get or create session
+    session_id = request.form.get("session_id")
+    if session_id:
+        try:
+            session = Session.query.filter_by(id=int(session_id), user_id=user.id).first()
+            if not session:
+                return jsonify({"msg": "Session not found"}), 404
+        except ValueError:
+            return jsonify({"msg": "Invalid session_id"}), 400
+    else:
+        session = Session(user_id=user.id, title=f"File: {file.filename[:30]}")
+        db.session.add(session)
+        db.session.commit()
+
+    # Check file type and save
+    filename = secure_filename(file.filename)
+    if not filename:
+        return jsonify(msg="Invalid filename"), 400
+    
+    file_ext = filename.rsplit('.', 1)[1].lower() if '.' in filename else ''
+    file_type = "other"
+
+    if file_ext in ALLOWED_IMAGE:
+        file_type = "image"
+    elif file_ext in ALLOWED_AUDIO:
+        file_type = "audio"
+    elif file_ext in ALLOWED_DOCS:
+        file_type = "document"
+    else:
+        return jsonify(msg=f"File type '.{file_ext}' not allowed. Allowed types: images ({', '.join(ALLOWED_IMAGE)}), audio ({', '.join(ALLOWED_AUDIO)}), documents ({', '.join(ALLOWED_DOCS)})"), 400
+
+    # Create a unique path for the file
+    user_upload_dir = os.path.join(UPLOAD_FOLDER, str(user.id))
+    os.makedirs(user_upload_dir, exist_ok=True)
+    timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    file_path = os.path.join(user_upload_dir, f"{timestamp}_{filename}")
+    
+    try:
+        file.save(file_path)
+        logger.info(f"File saved: {file_path} for user {user.email}")
+    except Exception as e:
+        logger.error(f"Failed to save file: {e}")
+        return jsonify(msg="Failed to save file"), 500
+
+    # Create a message record for the file
+    new_message = Message(
+        session_id=session.id,
+        role="user",
+        content=f"Uploaded {file_type}: {filename}",
+        file_type=file_type,
+        file_path=file_path
+    )
+    db.session.add(new_message)
+    session.message_count += 1
+    session.updated_at = datetime.utcnow()
+    db.session.commit()
+
+    # Send document to RAG service for indexing (only for documents, not images/audio)
+    rag_ingestion_success = False
+    rag_error_msg = None
+    if file_type == "document":
+        try:
+            rag_url = get_rag_url()
+            with open(file_path, 'rb') as f:
+                rag_response = requests.post(
+                    f"{rag_url}/user/upload",
+                    files={'file': (filename, f, 'application/octet-stream')},
+                    data={'user_id': str(user.id)},
+                    timeout=30
+                )
+            
+            if rag_response.status_code == 200:
+                rag_data = rag_response.json()
+                logger.info(f"Document indexed in RAG: {rag_data}")
+                rag_ingestion_success = True
+            else:
+                rag_error_msg = f"RAG indexing failed: {rag_response.status_code}"
+                logger.warning(f"RAG indexing failed for {filename}: {rag_response.text}")
+        except Exception as e:
+            rag_error_msg = f"RAG service error: {str(e)}"
+            logger.error(f"Error sending document to RAG: {e}")
+
+    response_data = {
+        "msg": "File uploaded successfully",
+        "session_id": session.id,
+        "message_id": new_message.id,
+        "file_path": file_path,
+        "file_type": file_type,
+        "filename": filename
+    }
+    
+    if file_type == "document":
+        response_data["rag_indexed"] = rag_ingestion_success
+        if rag_error_msg:
+            response_data["rag_error"] = rag_error_msg
+    
+    return jsonify(response_data), 200
+
+
+@chat_bp.route("/user_files", methods=["GET"])
+@jwt_required()
+@token_in_redis_required
+@refresh_redis_only
+def get_user_files():
+    """Get all uploaded files for the current user."""
+    user_email = get_jwt_identity()
+    user = User.query.filter_by(email=user_email).first()
+    if not user:
+        return jsonify(msg="User not found"), 404
+    
+    try:
+        # Query all messages with files for this user
+        user_sessions = Session.query.filter_by(user_id=user.id).all()
+        session_ids = [s.id for s in user_sessions]
+        
+        file_messages = Message.query.filter(
+            Message.session_id.in_(session_ids),
+            Message.file_path.isnot(None)
+        ).order_by(Message.created_at.desc()).all()
+        
+        files = []
+        for msg in file_messages:
+            file_info = {
+                "id": msg.id,
+                "filename": os.path.basename(msg.file_path) if msg.file_path else "",
+                "file_type": msg.file_type,
+                "file_path": msg.file_path,
+                "content": msg.content,
+                "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                "session_id": msg.session_id,
+                "size": os.path.getsize(msg.file_path) if msg.file_path and os.path.exists(msg.file_path) else 0
+            }
+            files.append(file_info)
+        
+        return jsonify({
+            "msg": "Files retrieved successfully",
+            "files": files,
+            "total": len(files)
+        }), 200
+    except Exception as e:
+        logger.error(f"Error retrieving user files: {e}")
+        return jsonify(msg="Failed to retrieve files", error=str(e)), 500
+
+
 @chat_bp.route("/chat/stream", methods=["POST"])
 @jwt_required()
 def chat_stream():
@@ -295,6 +457,81 @@ def chat_stream():
         buffer = ""  # Buffer for TTS forwarding
         
         try:
+            # Retrieve relevant context from RAG before calling LLM
+            # Only use RAG when user explicitly asks about documents or uploaded content
+            rag_context = ""
+            
+            # Keywords that indicate user wants to reference documents
+            doc_keywords = [
+                # File types and formats
+                'document', 'file', 'uploaded', 'pdf', 'doc', 'docx', 'txt', '.txt', '.pdf', '.docx',
+                '文档', '文件', '上传', '资料', '材料',
+                
+                # Content references
+                'content', 'paper', 'article', 'report', 'summary', 'summarize',
+                'what did i upload', 'in my document', 'from the file',
+                'according to', 'based on', 'in the document',
+                '内容', '摘要', '总结', '概括',
+                '根据', '文档中', '文件中', '资料中', '里提到', '提到了什么',
+                
+                # Pronouns referring to previously uploaded files
+                'it', 'this', 'that', 'them', 'the file', 'the document',
+                '它', '这个', '那个', '这', '那',
+                
+                # Questions about uploaded content
+                'repo', 'requirement', 'requirements', 'specification', 'spec',
+                '需求', '要求', '规格', '说明'
+            ]
+            
+            message_lower = message.lower()
+            should_use_rag = any(keyword in message_lower for keyword in doc_keywords)
+            
+            # Also use RAG for longer, complex questions (likely academic queries)
+            if not should_use_rag and len(message.split()) > 12:
+                should_use_rag = True
+            
+            if should_use_rag:
+                try:
+                    rag_url = get_rag_url()
+                    rag_response = requests.post(
+                        f"{rag_url}/retriever",
+                        json={
+                            "question": message,
+                            "user_id": str(user.id),
+                            "personal_k": 3,  # Top 3 from personal KB
+                            "public_k": 2,    # Top 2 from public KB
+                            "final_k": 5      # Final top 5 after reranking
+                        },
+                        timeout=10
+                    )
+                    
+                    if rag_response.status_code == 200:
+                        rag_data = rag_response.json()
+                        hits = rag_data.get('hits', [])
+                        if hits:
+                            rag_context = "\n\n=== CONTEXT FROM USER'S UPLOADED DOCUMENTS ===\n"
+                            rag_context += "The following content is extracted from documents the user has uploaded:\n\n"
+                            for i, hit in enumerate(hits[:3], 1):  # Use top 3
+                                source = hit.get('source', 'Unknown')
+                                text = hit.get('text', '')
+                                rag_context += f"[Document: {source}]\n{text}\n\n"
+                            rag_context += "=== END OF DOCUMENT CONTEXT ===\n"
+                            rag_context += "Please answer the user's question based on the above document content."
+                            logger.info(f"Retrieved {len(hits)} RAG results for user {user.id}")
+                        else:
+                            logger.info(f"No RAG results found for query: {message}")
+                    else:
+                        logger.warning(f"RAG retrieval failed: {rag_response.status_code}")
+                except Exception as e:
+                    logger.warning(f"RAG retrieval error (non-blocking): {e}")
+            else:
+                logger.info(f"Skipping RAG for short message: {message}")
+            
+            # Prepare enriched message with RAG context
+            enriched_message = message
+            if rag_context:
+                enriched_message = f"{message}{rag_context}"
+            
             # Call LLM streaming API
             llm_url = get_llm_url(use_optimized=True)
             
@@ -302,7 +539,7 @@ def chat_stream():
             llm_response = requests.post(
                 f"{llm_url}/chat/stream",
                 json={
-                    "input": message,
+                    "input": enriched_message,
                     "session_id": session_id,
                     "user_id": user.id
                 },

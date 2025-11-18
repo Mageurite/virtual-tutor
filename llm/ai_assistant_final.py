@@ -154,8 +154,9 @@ async def guardrail_check(state: AssistantState) -> AssistantState:
         logging.info("enter guardrail_check")
 
         # --- quick rule-based filter before LLM call ---
-        homework_pattern = re.compile(r"\b(answer|solve|do my|assignment question|exam answer|quiz)\b", re.IGNORECASE)
-        harmful_pattern = re.compile(r"\b(violence|hate|kill|sex|porn|abuse|weapon|bomb)\b", re.IGNORECASE)
+        # Only catch obvious homework cheating attempts (combined phrases)
+        homework_pattern = re.compile(r"\b(solve (this|my) (problem|question|homework)|do my (homework|assignment|exam)|give me the answer to|what is the answer to (question|problem) \d+|complete my assignment)\b", re.IGNORECASE)
+        harmful_pattern = re.compile(r"\b(violence|hate|kill people|sex|porn|child abuse|weapon|bomb|suicide)\b", re.IGNORECASE)
 
         if harmful_pattern.search(query):
             safety_classification = "harmful"

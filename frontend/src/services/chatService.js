@@ -7,6 +7,7 @@ const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || `${config.BACKEND_URL
 const API_ENDPOINTS = {
     CHAT: '/chat',
     CHAT_STREAM: '/chat/stream',
+    CHAT_UPLOAD: '/chat/upload',
     CREATE_SESSION: '/chat/new',
     LIST_SESSIONS: '/chat/history',
     GET_MESSAGES: '/message/list',
@@ -26,6 +27,21 @@ class ChatService {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
             return { success: true, data: res, message: 'Chat success' };
+        } catch (error) {
+            return { success: false, error: errorHandler.handleApiError(error), message: errorHandler.showError(error) };
+        }
+    }
+
+    /**
+     * 上传文件
+     * @param {FormData} formData - 包含 file/session_id
+     */
+    async uploadFile(formData) {
+        try {
+            const res = await http.post(API_ENDPOINTS.CHAT_UPLOAD, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            return { success: true, data: res, message: 'File uploaded successfully' };
         } catch (error) {
             return { success: false, error: errorHandler.handleApiError(error), message: errorHandler.showError(error) };
         }

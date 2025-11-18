@@ -7,7 +7,7 @@ if pkg_root not in sys.path:
 
 # 导入统一端口配置
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from ports_config import RAG_PORT
+from scripts.ports_config import RAG_PORT
 
 from flask import Flask,request,jsonify
 from pymilvus import Collection

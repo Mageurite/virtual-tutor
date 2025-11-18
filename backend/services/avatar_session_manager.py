@@ -10,7 +10,7 @@ import sys
 
 # 导入统一端口配置
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
-from ports_config import get_avatar_manager_url
+from scripts.ports_config import get_avatar_manager_url
 
 logger = logging.getLogger(__name__)
 

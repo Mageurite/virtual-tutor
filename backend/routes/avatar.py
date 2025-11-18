@@ -11,7 +11,7 @@ import logging
 
 # 导入统一端口配置
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
-from ports_config import AVATAR_BASE_PORT, AVATAR_MANAGER_API_PORT, LIVE_SERVER_PORT, get_avatar_manager_url, get_live_server_url
+from scripts.ports_config import AVATAR_BASE_PORT, AVATAR_MANAGER_API_PORT, LIVE_SERVER_PORT, get_avatar_manager_url, get_live_server_url
 
 # Blueprint for avatar-related routes
 avatar_bp = Blueprint("avatar", __name__)

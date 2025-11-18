@@ -5,7 +5,7 @@ import sys
 
 # Import unified port configuration
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from ports_config import BACKEND_PORT
+from scripts.ports_config import BACKEND_PORT
 
 # Number of worker processes (based on CPU cores)
 # 降低worker数量以避免session同步问题

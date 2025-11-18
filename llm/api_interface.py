@@ -181,6 +181,6 @@ if __name__ == '__main__':
     import sys
     # 导入统一端口配置
     sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-    from ports_config import LLM_PORT_ORIGINAL
+    from scripts.ports_config import LLM_PORT_ORIGINAL
     
     app.run(debug=True, host='0.0.0.0', port=LLM_PORT_ORIGINAL) 
