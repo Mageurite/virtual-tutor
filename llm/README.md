@@ -1,4 +1,3 @@
-````markdown
 # LLM Service (Original & Optimized)
 
 This folder contains the LLM microservice for our Virtual Tutor.  
@@ -144,7 +143,7 @@ In this folder we only keep **one dedicated end-to-end test**, focusing on the s
 # Sends normal / homework-like / harmful-like queries to /chat/stream
 # and then inspects backend/db/users.db for Safeguard records.
 python test_safeguard.py
-````
+```
 
 This test is used to verify that:
 
