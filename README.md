@@ -1,19 +1,5 @@
 
-# Repo Rules
-
-This repo is copied from the last Capstone team’s work.  
-You are free to **edit, extend, or refactor** the code in any way as needed.
-
-## Guidelines
-
-- **Keep code clean**: follow a consistent style, add comments for tricky parts.  
-- **Commit clearly**: write short but descriptive commit messages.  
-- **Don’t break things**: test your changes before pushing.  
-- **Update docs**: if you change setup steps or major features, update the README.  
-- **Work together**: use branches if needed, but PRs are optional. Just keep changes visible to the team.
-
----
-# Virtual Tutor System
+# Virtual Tutor System(Phase 2)
 
 This project is an intelligent digital human mentor system that combines digital human technology, speech synthesis, speech recognition, large language models, and knowledge retrieval functionalities. By integrating multiple advanced technological components, the system achieves real-time conversation, question answering, and learning guidance capabilities.
 
@@ -364,12 +350,11 @@ We provide comprehensive documentation and test results to ensure that even with
 
 | Student ID | Name | Email | Role |
 | --- | --- | --- | --- |
-| Z5501890 | Yuntao Xu | z5501890@ad.unsw.edu.au | Scrum Master |
-| Z5462945 | Chengxin Li | z5462945@ad.unsw.edu.au | Product Owner |
-| Z5526892 | Xinghua Wu | z5526892@ad.unsw.edu.au | Team Member |
-| Z5510221 | Xiao Liu | z5510221@ad.unsw.edu.au | Team Member |
-| Z5472591 | Bowen Lu | z5472591@ad.unsw.edu.au | Team Member |
-| Z5473495 | Jialu Yu | z5473495@ad.unsw.edu.au | Team Member |
+| z5519138 | Jiyuan Xu | z5519138@ad.unsw.edu.au | Scrum Master |
+| z5558331 | Yicheng Yang | z5558331@ad.unsw.edu.au | Product Owner |
+| z5506968 | Cheng Luo | z5506968@ad.unsw.edu.au | Team Member |
+| z5573835 | Lai Wei | z5573835@ad.unsw.edu.au | Team Member |
+| z5505130 | Yuexing Xia | z5505130@ad.unsw.edu.au | Team Member |
 
 ## References
 
