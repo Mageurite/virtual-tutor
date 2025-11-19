@@ -344,7 +344,7 @@ We provide comprehensive documentation and test results to ensure that even with
 ## Contributors
 
 - UNSW CSE COMP9900 Project Group
-- Team: H16CBREAD
+- Team: H15A_BREAD
 
 ## Team Members
 
