@@ -350,8 +350,8 @@ We provide comprehensive documentation and test results to ensure that even with
 
 | Student ID | Name | Email | Role |
 | --- | --- | --- | --- |
-| z5519138 | Jiyuan Xu | z5519138@ad.unsw.edu.au | Scrum Master |
-| z5558331 | Yicheng Yang | z5558331@ad.unsw.edu.au | Product Owner |
+| z5519138 | Jiyuan Xu | z5519138@ad.unsw.edu.au | Product Owner |
+| z5558331 | Yicheng Yang | z5558331@ad.unsw.edu.au | Scrum Master |
 | z5506968 | Cheng Luo | z5506968@ad.unsw.edu.au | Team Member |
 | z5573835 | Lai Wei | z5573835@ad.unsw.edu.au | Team Member |
 | z5505130 | Yuexing Xia | z5505130@ad.unsw.edu.au | Team Member |
