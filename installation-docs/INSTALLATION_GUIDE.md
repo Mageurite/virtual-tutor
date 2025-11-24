@@ -41,6 +41,9 @@ nvidia-smi
 # Should display GPU information and CUDA version (11.8+ recommended)
 ```
 
+### Note on Dockerisation Requirement
+According to the course specification, the application is expected to be containerised using Docker unless an explicit exception is granted by the tutor. For this project, we discussed the requirement with our tutor in advance and received confirmation that an exception applies. The Phase I team reported that the hardware resource requirements of the full system are too high to be reliably containerised within the available infrastructure, and the client also confirmed that Dockerisation is not required from their side. As our Phase II work directly extends the existing Phase I codebase and deployment setup, we follow the same non-Docker deployment model, and we document Docker-based containerisation as future work rather than a current deliverable.
+
 ---
 
 ## Environment Preparation
