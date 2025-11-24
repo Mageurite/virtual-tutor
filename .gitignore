@@ -57,9 +57,6 @@ llm/checkpoints.db
 *.onnx
 *.zip
 
-# Documentation files
-*.md
-!README.md
 
 # Temporary files
 temp_out.wav
@@ -74,3 +71,35 @@ temp_out.wav
 # Work summary and md folder
 work_sumary/
 md/
+
+# Logs - ignore all log files but keep directory structure with .gitkeep
+logs/*.log
+backend/logs/*.log
+llm/logs/*.log
+rag/logs/*.log
+avatar-manager/logs/*.log
+lip-sync/logs/*.log
+
+# Keep .gitkeep files to preserve directory structure
+!logs/.gitkeep
+!backend/logs/.gitkeep
+!llm/logs/.gitkeep
+!rag/logs/.gitkeep
+!avatar-manager/logs/.gitkeep
+!lip-sync/logs/.gitkeep
+
+# Uploads directory
+uploads/
+backend/uploads/
+!backend/uploads/.gitkeep
+
+# Test tokens
+.test_token
+.jwt_token
+
+# Redis dump
+dump.rdb
+
+# Backup files
+*_BACKUP*
+*_OLD*

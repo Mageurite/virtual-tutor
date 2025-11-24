@@ -28,5 +28,15 @@
     "id": "joker",
     "name": "Joker",
     "ref": "joker/full_imgs/00000000.png"
+  },
+  {
+    "id": "2",
+    "name": "2",
+    "ref": "2/full_imgs/00000000.png"
+  },
+  {
+    "id": "3",
+    "name": "3",
+    "ref": "3/full_imgs/00000000.png"
   }
 ]

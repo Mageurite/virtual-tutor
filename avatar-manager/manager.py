@@ -421,9 +421,35 @@ class AvatarManager:
         # 对于 EdgeTTS，timbre 必须是有效的语音名称（如 "en-US-BrianNeural"），不能是 "Default"
         if avatar_config.get('timbre'):
             timbre = avatar_config['timbre']
-            # 如果是 EdgeTTS 且 timbre 是 "Default"，使用默认语音名称
-            if tts_normalized == 'edgetts' and timbre == 'Default':
-                timbre = 'en-US-BrianNeural'  # EdgeTTS 默认语音
+            
+            # 如果是 EdgeTTS，需要将友好名称（MaleA, FemaleB等）转换为实际的语音名称
+            if tts_normalized == 'edgetts':
+                # EdgeTTS 音色映射表（与 tts/tts.py 保持一致）
+                edge_timbre_map = {
+                    "Default": "en-US-BrianNeural",
+                    "MaleA": "en-US-GuyNeural",
+                    "MaleB": "en-US-ChristopherNeural",
+                    "MaleC": "en-US-DavisNeural",
+                    "MaleD": "en-US-AndrewNeural",
+                    "MaleE": "en-US-JacobNeural",
+                    "MaleF": "en-US-SteffanNeural",
+                    "FemaleA": "en-US-EmmaNeural",
+                    "FemaleB": "en-US-JennyMultilingualNeural",
+                    "FemaleC": "en-US-JennyNeural",
+                    "FemaleD": "en-US-AriaNeural",
+                    "FemaleE": "en-US-AnaNeural",
+                    "FemaleF": "en-US-SaraNeural",
+                    "ChineseMaleA": "zh-CN-YunjianNeural",
+                    "ChineseMaleB": "zh-CN-YunxiNeural",
+                    "ChineseMaleC": "zh-CN-YunxiNeural",  # 添加 MaleC 映射
+                    "ChineseFemaleA": "zh-CN-XiaoxiaoNeural",
+                    "ChineseFemaleB": "zh-CN-XiaoyiNeural",
+                }
+                
+                # 如果timbre是友好名称，转换为实际的语音名称；否则直接使用（可能已经是语音名称）
+                timbre = edge_timbre_map.get(timbre, edge_timbre_map["Default"])
+                logger.info(f"Mapped EdgeTTS timbre: {avatar_config['timbre']} -> {timbre}")
+            
             python_args.extend(['--REF_FILE', timbre])
         
         logger.info(f"Building command for avatar {avatar_id} (real: {actual_avatar_name}): TTS={tts_normalized}")

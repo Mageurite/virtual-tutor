@@ -71,10 +71,16 @@ check_conda_env() {
     return 0
 }
 
-# Create log directory
+# Create log directories for all services
 LOG_DIR="${PROJECT_ROOT}/logs"
 mkdir -p "${LOG_DIR}"
+mkdir -p "${PROJECT_ROOT}/backend/logs"
+mkdir -p "${PROJECT_ROOT}/llm/logs"
+mkdir -p "${PROJECT_ROOT}/rag/logs"
+mkdir -p "${PROJECT_ROOT}/avatar-manager/logs"
+mkdir -p "${PROJECT_ROOT}/lip-sync/logs"
 echo "Log Directory: ${LOG_DIR}"
+echo "   [OK] Created logs directories for all services"
 echo ""
 
 # Initialize conda
@@ -117,8 +123,21 @@ RAG_PID=$!
 echo "   [OK] RAG starting (PID: $RAG_PID)"
 sleep 2
 
-# 3. Start LLM service (Conversation generation, using rag environment) - Optimized version + Gunicorn concurrent
-echo "[3] Starting LLM service (port ${LLM_PORT} - Optimized version + Gunicorn concurrent)..."
+# 3. Start Ollama service (LLM inference engine)
+echo "[3] Starting Ollama service (port 11434)..."
+# Check if Ollama is already running
+if lsof -i :11434 > /dev/null 2>&1; then
+    echo "   [OK] Ollama already running"
+else
+    nohup ollama serve > "${LOG_DIR}/ollama.log" 2>&1 &
+    OLLAMA_PID=$!
+    echo "   [OK] Ollama starting (PID: $OLLAMA_PID)"
+    echo "   Info: Waiting for Ollama to initialize..."
+    sleep 5
+fi
+
+# 4. Start LLM service (Conversation generation, using rag environment) - Optimized version + Gunicorn concurrent
+echo "[4] Starting LLM service (port ${LLM_PORT} - Optimized version + Gunicorn concurrent)..."
 cd "${PROJECT_ROOT}/llm"
 conda activate rag
 export TAVILY_API_KEY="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"
@@ -133,15 +152,15 @@ echo "   Info: Optimizations: Parallel RAG+classification, async safety check, R
 echo "   Info: Concurrent mode: 2 sync workers, supports multi-user concurrent conversations"
 sleep 3
 
-# 4. TTS services note (on-demand startup)
-echo "[4] TTS Services (On-demand startup)..."
+# 5. TTS services note (on-demand startup)
+echo "[5] TTS Services (On-demand startup)..."
 echo "   Note: TTS services are started automatically by Avatar Manager when needed"
 echo "   Note: Each Avatar can use a different TTS model (Edge TTS, Tacotron, SoViTs, CosyVoice)"
 echo "   Info: Avatar Manager will start the required TTS service automatically when starting an Avatar"
 sleep 1
 
-# 5. Start Avatar configuration management service (legacy live_server)
-echo "[5] Starting Avatar configuration management service (port ${LIVE_SERVER_PORT})..."
+# 6. Start Avatar configuration management service (legacy live_server)
+echo "[6] Starting Avatar configuration management service (port ${LIVE_SERVER_PORT})..."
 cd "${PROJECT_ROOT}/lip-sync"
 conda activate avatar
 nohup python live_server.py > "${LOG_DIR}/live_server.log" 2>&1 &
@@ -149,8 +168,8 @@ LIVE_SERVER_PID=$!
 echo "   [OK] Avatar configuration service starting (PID: $LIVE_SERVER_PID)"
 sleep 2
 
-# 6. Start Avatar Manager (multi-instance concurrent management)
-echo "[6] Starting Avatar Manager (port ${AVATAR_MANAGER_API_PORT}) - Supports 5 Avatar concurrent instances..."
+# 7. Start Avatar Manager (multi-instance concurrent management)
+echo "[7] Starting Avatar Manager (port ${AVATAR_MANAGER_API_PORT}) - Supports 5 Avatar concurrent instances..."
 cd "${PROJECT_ROOT}/avatar-manager"
 nohup python3 api.py > "${LOG_DIR}/avatar_manager.log" 2>&1 &
 AVATAR_MGR_PID=$!
@@ -160,15 +179,15 @@ echo "   Info: Automatic GPU resource management, each user has independent Avat
 echo "   Info: API address: http://localhost:${AVATAR_MANAGER_API_PORT}"
 sleep 2
 
-# 7. Lip-sync service note (no longer directly started)
-echo "[7] Lip-sync Avatar instances..."
+# 8. Lip-sync service note (no longer directly started)
+echo "[8] Lip-sync Avatar instances..."
 echo "   Note: Avatar instances are started on-demand by Avatar Manager"
 echo "   Note: Independent Avatar instance is automatically created for each user connection"
 echo "   Info: Manual testing: cd avatar-manager && python3 test_manager.py start test_yongen"
 sleep 1
 
-# 8. Start Frontend
-echo "[8] Starting Frontend (port ${FRONTEND_PORT})..."
+# 9. Start Frontend
+echo "[9] Starting Frontend (port ${FRONTEND_PORT})..."
 cd "${PROJECT_ROOT}/frontend"
 # 使用BROWSER=none避免自动打开浏览器，并使用PORT环境变量
 export BROWSER=none
@@ -205,6 +224,7 @@ check_port() {
 
 check_port ${BACKEND_PORT} "Backend (Gunicorn concurrent)"
 check_port ${RAG_PORT} "RAG"
+check_port 11434 "Ollama"
 check_port ${LLM_PORT} "LLM (Gunicorn concurrent)"
 check_port ${TTS_PORT} "Edge TTS"
 check_port ${LIVE_SERVER_PORT} "Avatar Config Service"
@@ -217,6 +237,7 @@ echo "===================================="
 echo "Service Access URLs:"
 echo "  Frontend:         http://localhost:${FRONTEND_PORT}"
 echo "  Backend:          http://localhost:${BACKEND_PORT}  (Gunicorn concurrent [OK])"
+echo "  Ollama:           http://localhost:11434  (LLM inference engine)"
 echo "  LLM:              http://localhost:${LLM_PORT}  (Gunicorn concurrent [OK])"
 echo "  Avatar Manager:   http://localhost:${AVATAR_MANAGER_API_PORT}  (5 Avatar concurrent [OK])"
 echo "  Avatar Config:    http://localhost:${LIVE_SERVER_PORT}"
@@ -264,6 +285,7 @@ echo "  All logs location: ${LOG_DIR}/"
 echo ""
 echo "  Core service logs:"
 echo "    tail -f ${LOG_DIR}/backend.log          # Backend (Gunicorn)"
+echo "    tail -f ${LOG_DIR}/ollama.log           # Ollama (LLM inference)"
 echo "    tail -f ${LOG_DIR}/llm.log              # LLM (Gunicorn)"
 echo "    tail -f ${LOG_DIR}/avatar_manager.log   # Avatar Manager"
 echo "    tail -f ${LOG_DIR}/rag.log"

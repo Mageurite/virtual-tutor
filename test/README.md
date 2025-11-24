@@ -1,495 +1,341 @@
-# Test Suite Documentation# Virtual Tutor - 测试套件说明
+# Test Suite Documentation
 
-
-
-Comprehensive test scripts for the Virtual Tutor System, covering backend services, LLM performance, RAG integration, avatar management, and more.## 概述 (Overview)
-
-
-
-## Table of Contents本目录包含Virtual Tutor系统的三个主要测试套件：
-
-
-
-- [Prerequisites](#prerequisites)1. **TTS 生成测试** (`test_tts_generation.py`) - 检查文本转语音服务
-
-- [Quick Start](#quick-start)2. **视频生成测试** (`test_video_generation.py`) - 检查视频生成组件
-
-- [Authentication & Setup Tests](#authentication--setup-tests)3. **LLM 回复测试** (`test_llm_response.py`) - 检查大语言模型集成
-
-- [Backend Tests](#backend-tests)
-
-- [LLM Tests](#llm-tests)这些测试是**预检查测试**，用于验证系统配置和依赖，而不是完整的功能测试。
-
-- [RAG Integration Tests](#rag-integration-tests)
-
-- [Avatar Management Tests](#avatar-management-tests)---
-
-- [Multimedia Tests](#multimedia-tests)
-
-- [Troubleshooting](#troubleshooting)## 测试文件说明 (Test Files Description)
-
-
-
----### 1. test_tts_generation.py
-
-
-
-## Prerequisites**目的**: 检查 EdgeTTS 和 Tacotron 两个 TTS 模型的配置
-
-
-
-### Required Services**测试项**:
-
-- ✓ EdgeTTS 服务检查 - 验证 EdgeTTS 服务运行在端口 8604
-
-Ensure these services are running before testing:- ✓ Tacotron 服务检查 - 验证 Tacotron 服务运行在端口 8604
-
-- ✓ 配置文件检查 - 验证 config.json 和 model_info.json 存在
-
-| Service | URL | Purpose |- ✓ 文件结构检查 - 验证TTS服务器目录存在
-
-|---------|-----|---------|
-
-| Backend | `http://localhost:8203` | Main API server |**预期结果**:
-
-| LLM Service | `http://localhost:8611` | AI assistant |- 4/4 通过: 系统配置完整
-
-| RAG Service | `http://localhost:8602` | Document retrieval |- 2-3/4 通过: 需要启动TTS服务
-
-| Avatar Manager | `http://localhost:8607` | Avatar orchestration |- <2/4 通过: 需要安装依赖或检查配置
-
-
-
-### Conda Environments**运行命令**:
-
-```bash
-
-Different tests require different environments:python test_tts_generation.py
-
-```
-
-- **bread**: Backend tests (Flask, SQLAlchemy, JWT)
-
-- **rag**: RAG service tests---
-
-- **avatar**: Avatar-related tests
-
-### 2. test_video_generation.py
+Comprehensive test scripts for the Virtual Tutor System, covering backend services, LLM performance, RAG integration, avatar management, and system configuration validation.
 
 ---
 
-**目的**: 检查视频生成组件的配置和依赖
+## Table of Contents
+
+- [Overview](#overview)
+- [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
+- [Test Files Description](#test-files-description)
+- [Authentication & Setup Tests](#authentication--setup-tests)
+- [Backend Tests](#backend-tests)
+- [LLM Tests](#llm-tests)
+- [RAG Integration Tests](#rag-integration-tests)
+- [Avatar Management Tests](#avatar-management-tests)
+- [System Configuration Tests](#system-configuration-tests)
+- [Running Tests](#running-tests)
+- [Troubleshooting](#troubleshooting)
+- [Test Files Summary](#test-files-summary)
+
+---
+
+## Overview
+
+This directory contains three main test suites for the Virtual Tutor System:
+
+1. **TTS Generation Tests** (`test_tts_generation.py`) - Validates text-to-speech service configuration
+2. **Video Generation Tests** (`test_video_generation.py`) - Checks video generation components
+3. **LLM Response Tests** (`test_llm_response.py`) - Validates large language model integration
+
+These are **pre-check tests** designed to verify system configuration and dependencies, rather than full functional tests.
+
+---
+
+## Prerequisites
+
+### Required Services
+
+Ensure these services are running before testing:
+
+| Service | URL | Purpose |
+|---------|-----|---------|
+| Backend | `http://localhost:8203` | Main API server |
+| LLM Service | `http://localhost:8611` | AI assistant |
+| RAG Service | `http://localhost:8602` | Document retrieval |
+| Avatar Manager | `http://localhost:8607` | Avatar orchestration |
+
+### Conda Environments
+
+Different tests require different environments:
+
+- **bread**: Backend tests (Flask, SQLAlchemy, JWT)
+- **rag**: RAG service tests
+- **avatar**: Avatar-related tests
+
+---
 
 ## Quick Start
 
-**测试项**:
-
-```bash- ✓ Avatar 可用性检查 - 验证 test_yongen 和 test_two avatar 存在
-
-# 1. Generate test token (one-time setup, valid 5 hours)- ✓ 后端服务检查 - 验证后端API运行在端口 8203
-
-conda activate bread- ✓ Avatar 服务检查 - 验证 avatar manager 和 app.py 存在
-
-python test/generate_test_token.py- ✓ 数据库检查 - 验证数据库文件或存储目录存在
-
-- ✓ 多媒体库检查 - 验证 librosa, soundfile, moviepy 等库
+```bash
+# 1. Generate test token (one-time setup, valid 5 hours)
+conda activate bread
+python test/generate_test_token.py
 
 # 2. Run any test (works in any Python environment)
-
-python test/test_concurrency.py quick       # Backend performance**预期结果**:
-
-python test/test_rag_integration.py         # RAG workflow- 5/5 通过: 视频生成完全就绪
-
-python test/test_manager.py                 # Avatar management- <3/5 通过: 需要安装或配置
-
+python test/test_concurrency.py quick       # Backend performance
+python test/test_rag_integration.py         # RAG workflow
+python test/test_manager.py                 # Avatar management
 python test/test_current.py                 # LLM performance
-
-```**运行命令**:
-
-```bash
-
----python test_video_generation.py
-
 ```
+
+---
+
+## Test Files Description
+
+### System Configuration Tests
+
+#### 1. `test_tts_generation.py`
+
+**Purpose**: Validate EdgeTTS and Tacotron TTS model configurations
+
+**Test Items**:
+- ✓ EdgeTTS service check - Verifies EdgeTTS service running on port 8604
+- ✓ Tacotron service check - Verifies Tacotron service running on port 8604
+- ✓ Configuration file check - Validates config.json and model_info.json exist
+- ✓ File structure check - Verifies TTS server directories exist
+
+**Expected Results**:
+- 4/4 passed: System fully configured
+- 2-3/4 passed: Need to start TTS services
+- <2/4 passed: Need to install dependencies or check configuration
+
+**Usage**:
+```bash
+python test_tts_generation.py
+```
+
+---
+
+#### 2. `test_video_generation.py`
+
+**Purpose**: Validate video generation component configuration and dependencies
+
+**Test Items**:
+- ✓ Avatar availability check - Verifies test_yongen and test_two avatars exist
+- ✓ Backend service check - Verifies backend API running on port 8203
+- ✓ Avatar service check - Verifies avatar manager and app.py exist
+- ✓ Database check - Validates database files or storage directories exist
+- ✓ Multimedia library check - Validates librosa, soundfile, moviepy, etc.
+
+**Expected Results**:
+- 5/5 passed: Video generation fully ready
+- <3/5 passed: Need installation or configuration
+
+**Usage**:
+```bash
+python test_video_generation.py
+```
+
+---
+
+#### 3. `test_llm_response.py`
+
+**Purpose**: Validate large language model integration and configuration
+
+**Test Items**:
+- ✓ LLM service check - Verifies LLM service is running
+- ✓ Backend integration check - Validates LLM routes and configuration exist
+- ✓ Dependency check - Verifies ollama, transformers, torch, langchain libraries
+- ✓ Configuration check - Validates .env or config files exist
+- ✓ Model check - Verifies model directories and files exist
+- ✓ Database check - Validates conversation storage database
+
+**Expected Results**:
+- 6/6 passed: LLM fully ready
+- 4-5/6 passed: Some dependencies missing or models not downloaded
+- <4/6 passed: Need LLM service configuration
+
+**Usage**:
+```bash
+python test_llm_response.py
+```
+
+---
 
 ## Authentication & Setup Tests
 
----
-
 ### `generate_test_token.py` ⭐ 
-
-### 3. test_llm_response.py
 
 **Purpose**: Create test user and generate JWT token (one-time setup)
 
-**目的**: 检查大语言模型的集成和配置
-
 **Environment**: `bread` conda environment (required)
 
-**测试项**:
-
-**Usage**:- ✓ LLM 服务检查 - 验证 LLM 服务运行
-
-```bash- ✓ 后端集成检查 - 验证 LLM 路由和配置存在
-
-conda activate bread- ✓ 依赖检查 - 验证 ollama, transformers, torch, langchain 等库
-
-python test/generate_test_token.py- ✓ 配置检查 - 验证 .env 或 config 文件存在
-
-```- ✓ 模型检查 - 验证模型目录和文件存在
-
-- ✓ 数据库检查 - 验证对话存储数据库
+**Usage**:
+```bash
+conda activate bread
+python test/generate_test_token.py
+```
 
 **What it does**:
+- Creates test user: `test@example.com` / `password123`
+- Generates JWT token (valid 5 hours)
+- Stores token in Redis for validation
+- Saves to `.test_token` file
 
-- Creates test user: `test@example.com` / `password123`**预期结果**:
-
-- Generates JWT token (valid 5 hours)- 6/6 通过: LLM 完全就绪
-
-- Stores token in Redis for validation- 4-5/6 通过: 某些依赖缺失或模型未下载
-
-- Saves to `.test_token` file- <4/6 通过: 需要LLM服务配置
-
-
-
-**Output Example**:**运行命令**:
-
-``````bash
-
-======================================================================python test_llm_response.py
-
-Generating Test Token```
-
+**Output Example**:
+```
+======================================================================
+Generating Test Token
 ======================================================================
 
-ℹ️  Test user already exists: test@example.com---
-
+ℹ️  Test user already exists: test@example.com
 ✅ JWT token generated and stored in Redis
 
-## 运行所有测试 (Run All Tests)
-
 User ID: 13
-
-Token (valid for 5 hours):```bash
-
-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...# 方式1: 运行综合测试脚本
-
-python run_all_tests.py
+Token (valid for 5 hours):
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
 ✅ Token saved to: /workspace/.../test/.test_token
 
-# 方式2: 逐个运行
+Now you can run other tests in any Python environment:
+   python test/test_rag_integration.py
+======================================================================
+```
 
-Now you can run other tests in any Python environment:python test_tts_generation.py
+**Note**: After running this once, other tests can run in any Python environment for 5 hours!
 
-   python test/test_rag_integration.pypython test_video_generation.py
+---
 
-======================================================================python test_llm_response.py
+### `get_jwt_token.py`
 
-``````
-
-
-
-**Note**: After running this once, other tests can run in any Python environment for 5 hours!---
-
-
-
----## 测试结果解释 (Interpreting Test Results)
-
-
-
-### `get_jwt_token.py`### ✓ PASSED (通过)
-
-- 绿色勾号表示该组件配置正确
-
-**Purpose**: Retrieve JWT token for existing users- 相关服务/模块已正确安装
-
-- 该组件已准备好使用
+**Purpose**: Retrieve JWT token for existing users
 
 **Environment**: Any Python
 
-### ✗ FAILED (失败)
-
-**Usage**:- 红色叉号表示该组件配置不完整
-
-```bash- 需要采取行动修复问题
-
-# Interactive mode- 系统可能无法使用该功能
-
+**Usage**:
+```bash
+# Interactive mode
 python test/get_jwt_token.py --interactive
 
-### ⚠ WARNING (警告)
-
-# Use default account- 黄色警告表示可选功能或配置
-
-python test/get_jwt_token.py- 系统可能仍然工作，但功能受限
-
-- 建议但不强制修复
+# Use default account
+python test/get_jwt_token.py
 
 # Specify custom account
-
-python test/get_jwt_token.py user@example.com password123---
-
+python test/get_jwt_token.py user@example.com password123
 ```
 
-## 常见问题排查 (Troubleshooting)
-
 **Features**:
-
-- Login with existing credentials### TTS 服务失败
-
+- Login with existing credentials
 - Save token to `.jwt_token` file
-
-- Display token validity information**问题**: EdgeTTS/Tacotron 服务检查失败
-
+- Display token validity information
 - Use saved token or login fresh
 
-**解决方案**:
+---
 
----```bash
-
-# 1. 启动TTS服务
-
-## Backend Testscd /workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2
-
-python tts/tts.py
+## Backend Tests
 
 ### `test_file_upload.py`
 
-# 2. 验证服务是否运行
+**Purpose**: Test file upload functionality
 
-**Purpose**: Test file upload functionalitynetstat -tuln | grep 5033  # EdgeTTS
+**Environment**: `bread` (required - uses backend imports)
 
-netstat -tuln | grep 8604  # Tacotron
-
-**Environment**: `bread` (required - uses backend imports)```
-
-
-
-**Usage**:### 后端服务失败
-
+**Usage**:
 ```bash
-
-conda activate bread**问题**: 后端服务检查失败
-
+conda activate bread
 python test/test_file_upload.py
+```
 
-```**解决方案**:
-
-```bash
-
-**What it tests**:# 1. 启动后端服务
-
-1. Creates test user and JWT token automaticallycd /workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/backend
-
-2. Uploads test PDF documentpython main.py
-
+**What it tests**:
+1. Creates test user and JWT token automatically
+2. Uploads test PDF document
 3. Verifies file storage
+4. Retrieves user files list
 
-4. Retrieves user files list# 2. 验证服务是否运行
-
-netstat -tuln | grep 20000
-
-**Success Indicators**:```
-
+**Success Indicators**:
 - ✅ Status Code: 200
-
-- ✅ File saved to `uploads/` directory### 模块缺失
-
+- ✅ File saved to `uploads/` directory
 - ✅ User files retrieved successfully
 
-**问题**: 某些Python模块未安装
-
 ---
 
-**解决方案**:
+### `test_concurrency.py` ⭐
 
-### `test_concurrency.py` ⭐```bash
+**Purpose**: Test Backend concurrent performance
 
-# 安装缺失的模块
+**Environment**: Any Python
 
-**Purpose**: Test Backend concurrent performancepip install edge-tts
-
-pip install opencv-python numpy scipy pillow
-
-**Environment**: Any Pythonpip install librosa soundfile moviepy
-
-pip install ollama transformers torch langchain
-
-**Usage**:```
-
+**Usage**:
 ```bash
-
-# Quick test (10 requests, 2 concurrency)---
-
+# Quick test (10 requests, 2 concurrency)
 python test/test_concurrency.py quick
 
-## 测试配置文件 (Test Configuration)
-
 # Interactive mode (choose scenario)
-
-python test/test_concurrency.py这些测试会检查以下配置文件:
-
+python test/test_concurrency.py
 ```
 
-```
+**Test Scenarios**:
+1. **Light**: 50 requests, 5 concurrency
+2. **Medium**: 100 requests, 10 concurrency (recommended)
+3. **Heavy**: 200 requests, 20 concurrency
+4. **Extreme**: 500 requests, 50 concurrency
+5. **Custom**: User-defined parameters
 
-**Test Scenarios**:/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/
+**Metrics Measured**:
+- Success rate (%)
+- QPS (Queries Per Second)
+- Response time: average, min, max, median, std dev
+- Throughput (successful requests/sec)
 
-1. **Light**: 50 requests, 5 concurrency├── tts/
-
-2. **Medium**: 100 requests, 10 concurrency (recommended)│   ├── config.json                 # TTS配置
-
-3. **Heavy**: 200 requests, 20 concurrency│   ├── model_info.json            # 模型信息
-
-4. **Extreme**: 500 requests, 50 concurrency│   └── edge/taco/sovits/          # TTS服务器目录
-
-5. **Custom**: User-defined parameters├── lip-sync/
-
-│   ├── data/avatars/
-
-**Metrics Measured**:│   │   ├── test_yongen/config.json
-
-- Success rate (%)│   │   └── test_two/config.json
-
-- QPS (Queries Per Second)│   └── app.py                     # Avatar应用
-
-- Response time: average, min, max, median, std dev├── backend/
-
-- Throughput (successful requests/sec)│   ├── main.py                    # 后端主程序
-
-│   ├── config.py/.env             # 配置文件
-
-**Performance Ratings**:│   └── routes/llm.py              # LLM路由
-
-- **Excellent**: QPS > 80 (high-performance configuration)└── avatar-manager/
-
-- **Good**: QPS 30-80 (meets production requirements)    └── manager.py                 # Avatar管理器
-
-- **Fair**: QPS 10-30 (might be using sync workers)```
-
+**Performance Ratings**:
+- **Excellent**: QPS > 80 (high-performance configuration)
+- **Good**: QPS 30-80 (meets production requirements)
+- **Fair**: QPS 10-30 (might be using sync workers)
 - **Poor**: QPS < 10 (might be Flask dev server)
+
+**Example Output**:
+```
+======================================================================
+ Concurrent Test
+======================================================================
+Test URL: http://localhost:8203/api/health
+Total Requests: 100
+Concurrency: 10
+...
+
+======================================================================
+ Test Results
+======================================================================
+ Successful Requests: 100/100 (100.0%)
+ Failed Requests: 0
+
+  Response Time Statistics:
+   Average: 0.007s
+   Min: 0.004s
+   Max: 0.015s
+   Median: 0.007s
+   Std Dev: 0.002s
+
+ Performance Metrics:
+   Total Time: 0.901s
+   QPS (Queries Per Second): 1106.5
+   Throughput: 1106.5 req/s
+
+ Performance Evaluation:
+   Rating:  Excellent (high-performance configuration)
+   Suggestion: Outstanding performance!
+```
 
 ---
 
-**Example Output**:
+## LLM Tests
 
-```## 注意事项 (Important Notes)
-
-======================================================================
-
- Concurrent Test1. **端口要求**: 确保以下端口未被占用:
-
-======================================================================   - 5033 (EdgeTTS)
-
-Test URL: http://localhost:8203/api/health   - 8604 (Tacotron)
-
-Total Requests: 100   - 20000 (Backend)
-
-Concurrency: 10   - 其他LLM服务端口
-
-...
-
-======================================================================2. **Python 版本**: 建议使用 Python 3.8+
-
- Test Results
-
-======================================================================3. **依赖安装**: 某些测试可能需要特定的系统库:
-
- Successful Requests: 100/100 (100.0%)   ```bash
-
- Failed Requests: 0   # Ubuntu/Debian
-
-   sudo apt-get install python3-dev libsndfile1
-
-  Response Time Statistics:   ```
-
-   Average: 0.007s
-
-   Min: 0.004s4. **GPU 支持**: 某些组件可能需要GPU:
-
-   Max: 0.015s   - Tacotron: 推荐使用GPU
-
-   Median: 0.007s   - LLM: 推荐使用GPU加速
-
-   Std Dev: 0.002s   - 如果没有GPU，系统仍可运行但速度较慢
-
-
-
- Performance Metrics:---
-
-   Total Time: 0.901s
-
-   QPS (Queries Per Second): 1106.5## 扩展测试 (Extended Testing)
-
-   Throughput: 1106.5 req/s
-
-这些预检查测试之后，可以运行集成测试:
-
- Performance Evaluation:
-
-   Rating:  Excellent (high-performance configuration)```python
-
-   Suggestion: Outstanding performance!# 示例: 测试TTS生成
-
-```import requests
-
-
-
----response = requests.post('http://127.0.0.1:20000/tts/response',
-
-    data={
-
-## LLM Tests        'tts_text': 'Hello world',
-
-        'prompt_text': None,
-
-### `test_current.py` ⭐        'prompt_wav': None
-
-    })
+### `test_current.py` ⭐
 
 **Purpose**: Test currently running LLM service performance
 
-# 验证音频格式
+**Environment**: Any Python
 
-**Environment**: Any Pythonassert response.status_code == 200
-
-assert response.content[:4] == b'RIFF'  # WAV格式
-
-**Usage**:```
-
+**Usage**:
 ```bash
-
-# Default question---
-
+# Default question
 python test/test_current.py
 
-## 反馈和改进 (Feedback and Improvements)
-
 # Custom question
-
-python test/test_current.py "What is deep learning?"如果您发现任何问题或有改进建议:
-
+python test/test_current.py "What is deep learning?"
 ```
 
-1. 检查测试输出中的错误消息
-
-**Features**:2. 查看相关服务的日志文件
-
-- Auto-detects running LLM service (port 8610 or 8611)3. 验证配置文件内容
-
-- Measures Time to First Token (TTFT)4. 确保所有依赖已正确安装
-
+**Features**:
+- Auto-detects running LLM service (port 8610 or 8611)
+- Measures Time to First Token (TTFT)
 - Tracks streaming response
-
-- Displays performance metrics---
-
+- Displays performance metrics
 - Shows response preview
 
-**最后更新**: 2024年
-
-**Metrics**:**版本**: 1.0
-
+**Metrics**:
 - **TTFT** (Time to First Token)
 - **Total Time**
 - **Response Speed** (chars/sec)
@@ -784,41 +630,30 @@ Stopping Avatar: avatar_001
 
 ---
 
-## Multimedia Tests
+## System Configuration Tests
 
-### `test_tts_generation.py`
+### Test Configuration Files
 
-**Purpose**: Test Text-to-Speech generation
+These tests check the following configuration files:
 
-**Environment**: Depends on TTS service setup
-
-**Usage**:
-```bash
-python test/test_tts_generation.py
 ```
-
-**What it tests**:
-- TTS service availability
-- Audio generation from text
-- Audio quality and format
-
----
-
-### `test_video_generation.py`
-
-**Purpose**: Test video generation with avatar
-
-**Environment**: Depends on avatar setup
-
-**Usage**:
-```bash
-python test/test_video_generation.py
+/workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/
+├── tts/
+│   ├── config.json                 # TTS configuration
+│   ├── model_info.json            # Model information
+│   └── edge/taco/sovits/          # TTS server directories
+├── lip-sync/
+│   ├── data/avatars/
+│   │   ├── test_yongen/config.json
+│   │   └── test_two/config.json
+│   └── app.py                     # Avatar application
+├── backend/
+│   ├── main.py                    # Backend main program
+│   ├── config.py/.env             # Configuration files
+│   └── routes/llm.py              # LLM routes
+└── avatar-manager/
+    └── manager.py                 # Avatar manager
 ```
-
-**What it tests**:
-- Video generation pipeline
-- Avatar animation synchronization
-- Output video quality
 
 ---
 
@@ -844,6 +679,11 @@ python test/test_rag_integration.py
 
 # 5. Avatar tests (any environment)
 python test/test_manager.py
+
+# 6. System configuration tests
+python test/test_tts_generation.py
+python test/test_video_generation.py
+python test/test_llm_response.py
 ```
 
 ### Quick Test Run
@@ -858,6 +698,18 @@ python test/test_concurrency.py quick  &&  \
 python test/test_rag_integration.py    &&  \
 python test/test_manager.py            &&  \
 python test/test_current.py
+```
+
+### Run All Configuration Tests
+
+```bash
+# Method 1: Run comprehensive test script
+python run_all_tests.py
+
+# Method 2: Run individually
+python test_tts_generation.py
+python test_video_generation.py
+python test_llm_response.py
 ```
 
 ---
@@ -921,6 +773,54 @@ cd avatar-manager && python api.py
 
 ---
 
+### TTS Service Failures
+
+**Problem**: EdgeTTS/Tacotron service check fails
+
+**Solution**:
+```bash
+# 1. Start TTS service
+cd /workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2
+python tts/tts.py
+
+# 2. Verify service is running
+netstat -tuln | grep 5033  # EdgeTTS
+netstat -tuln | grep 8604  # Tacotron
+```
+
+---
+
+### Backend Service Failures
+
+**Problem**: Backend service check fails
+
+**Solution**:
+```bash
+# 1. Start backend service
+cd /workspace/murphy/capstone-project-25t3-9900-virtual-tutor-phase-2/backend
+python main.py
+
+# 2. Verify service is running
+netstat -tuln | grep 20000
+```
+
+---
+
+### Missing Modules
+
+**Problem**: Some Python modules not installed
+
+**Solution**:
+```bash
+# Install missing modules
+pip install edge-tts
+pip install opencv-python numpy scipy pillow
+pip install librosa soundfile moviepy
+pip install ollama transformers torch langchain
+```
+
+---
+
 ### Error: "No available avatars found"
 
 **Problem**: Avatar Manager test cannot find avatars
@@ -972,10 +872,74 @@ python test/generate_test_token.py
 | `test_llm_response.py` | LLM response test | Any | No |
 | `test_rag_integration.py` ⭐ | RAG workflow | Any | Yes (from file) |
 | `test_manager.py` ⭐ | Avatar management | Any | No |
-| `test_tts_generation.py` | TTS generation | Depends | Varies |
-| `test_video_generation.py` | Video generation | Depends | Varies |
+| `test_tts_generation.py` | TTS configuration | Any | No |
+| `test_video_generation.py` | Video generation | Any | No |
 
 ⭐ = Recommended/Frequently used
+
+---
+
+## Test Result Interpretation
+
+### ✓ PASSED
+- Green checkmark indicates component is correctly configured
+- Related services/modules are properly installed
+- Component is ready for use
+
+### ✗ FAILED
+- Red X indicates component configuration is incomplete
+- Action required to fix the issue
+- System may not be able to use this functionality
+
+### ⚠ WARNING
+- Yellow warning indicates optional features or configuration
+- System may still work but with limited functionality
+- Recommended but not mandatory to fix
+
+---
+
+## Important Notes
+
+1. **Port Requirements**: Ensure the following ports are not occupied:
+   - 5033 (EdgeTTS)
+   - 8604 (Tacotron)
+   - 20000 (Backend)
+   - Other LLM service ports
+
+2. **Python Version**: Recommended Python 3.8+
+
+3. **Dependency Installation**: Some tests may require specific system libraries:
+   ```bash
+   # Ubuntu/Debian
+   sudo apt-get install python3-dev libsndfile1
+   ```
+
+4. **GPU Support**: Some components may require GPU:
+   - Tacotron: GPU recommended
+   - LLM: GPU acceleration recommended
+   - System can still run without GPU but slower
+
+---
+
+## Extended Testing
+
+After these pre-check tests, you can run integration tests:
+
+```python
+# Example: Test TTS generation
+import requests
+
+response = requests.post('http://127.0.0.1:20000/tts/response',
+    data={
+        'tts_text': 'Hello world',
+        'prompt_text': None,
+        'prompt_wav': None
+    })
+
+# Verify audio format
+assert response.status_code == 200
+assert response.content[:4] == b'RIFF'  # WAV format
+```
 
 ---
 
@@ -1001,5 +965,16 @@ Tests are designed to be independent and can run in any order. However:
 
 ---
 
-**Last Updated**: November 23, 2025  
+## Feedback and Improvements
+
+If you find any issues or have suggestions for improvement:
+
+1. Check error messages in test output
+2. Review relevant service log files
+3. Verify configuration file contents
+4. Ensure all dependencies are correctly installed
+
+---
+
+**Last Updated**: November 24, 2025  
 **Version**: 2.0
